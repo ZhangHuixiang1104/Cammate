@@ -1,7 +1,6 @@
 import {
-  headers,
-  ApiError
-} from './api.js?v=studio112';
+  request
+} from './api.js?v=studio113auth';
 
 // The parser is separate from DOM rendering and preserves incomplete frames.
 export class EventParser {
@@ -38,11 +37,10 @@ export async function readEvents(runId, {
   signal,
   onEvent
 }) {
-  const response = await fetch(`/agent/runs/${encodeURIComponent(runId)}/events?after=${after}`, {
-    headers: headers(),
+  const response = await request(`/agent/runs/${encodeURIComponent(runId)}/events?after=${after}`, {
+    raw: true,
     signal
   });
-  if (!response.ok) throw new ApiError(`进度连接未成功（${response.status}）`, response.status);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const parser = new EventParser();

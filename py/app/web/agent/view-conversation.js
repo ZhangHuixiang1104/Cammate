@@ -1,14 +1,14 @@
 import {
   statuses
-} from './state.js?v=studio112';
+} from './state.js?v=studio113auth';
 import {
   $,
   visible,
   text
-} from './view-dom.js?v=studio112';
+} from './view-dom.js?v=studio113auth';
 import {
   renderAnswer
-} from './view-answer.js?v=studio112';
+} from './view-answer.js?v=studio113auth';
 export function messages(turns, inspect, loadImage) {
   $('messages').replaceChildren();
   visible('welcome', !turns.length);

@@ -1,10 +1,10 @@
 /** Selection and destructive actions only; navigation and polling remain with the caller. */
 import {
   request
-} from './api.js?v=studio112';
+} from './api.js?v=studio113auth';
 import {
   text
-} from './view-dom.js?v=studio112';
+} from './view-dom.js?v=studio113auth';
 export class CreationManager {
   constructor({
     afterDelete,

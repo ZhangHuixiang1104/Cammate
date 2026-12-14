@@ -2,7 +2,7 @@ import {
   $,
   visible,
   text
-} from './view-dom.js?v=studio112';
+} from './view-dom.js?v=studio113auth';
 export function plan(value, imageLoader) {
   $('plan').replaceChildren();
   visible('plan-card', Boolean(value.plan && value.status === 'awaiting_confirmation'));

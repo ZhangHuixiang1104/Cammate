@@ -51,6 +51,7 @@ def retry_job(job_id: int, user: AuthUser = Depends(require_user)):
 
 
 @router.get("/ui", include_in_schema=False)
+@router.get("/login", include_in_schema=False)
 def agent_ui():
     return FileResponse(
         Path(__file__).resolve().parents[2] / "web" / "agent.html",
@@ -83,6 +84,7 @@ def agent_asset(asset: str):
         "view-places.js",
         "creation-manager.js",
         "reference-context.js",
+        "session-guard.js",
     }
     styles = {
         "tokens.css",

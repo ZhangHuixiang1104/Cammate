@@ -15,6 +15,7 @@ from app.api.routes.community import router as community_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.health import router as health_router
 from app.api.routes.photo_agent import router as photo_agent_router
+from app.api.routes.web_entry import router as web_router
 from app.api.routes.retouch import router as retouch_router
 from app.api.routes.scene import router as scene_router
 from app.core.database import ensure_db
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(feedback_router)
     app.include_router(community_router)
     app.include_router(photo_agent_router)
+    app.include_router(web_router)
     from app.api.routes.references import router as references_router
     from app.api.routes.creation_actions import router as creation_actions_router
 

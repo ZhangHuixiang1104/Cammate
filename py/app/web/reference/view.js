@@ -1,6 +1,6 @@
 import {
   request
-} from '/agent/assets/api.js?v=studio112';
+} from '/agent/assets/api.js?v=studio113auth';
 export const $ = id => document.getElementById(id);
 export function node(tag, text, parent, className = '') {
   const element = document.createElement(tag);

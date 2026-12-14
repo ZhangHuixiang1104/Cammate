@@ -1,39 +1,39 @@
 import {
   CreationManager
-} from './creation-manager.js?v=studio112';
+} from './creation-manager.js?v=studio113auth';
 import {
   ReferenceContext
-} from './reference-context.js?v=studio112';
+} from './reference-context.js?v=studio113auth';
 import {
   currentLocation,
   receiveLocation
-} from './location.js?v=studio112';
+} from './location.js?v=studio113auth';
 import {
   renderAnswer
-} from './view-answer.js?v=studio112';
+} from './view-answer.js?v=studio113auth';
 import {
   installWorkspaceLayout
-} from './layout.js?v=studio112';
+} from './layout.js?v=studio113auth';
 import {
   request,
   post,
   setToken,
   hasToken
-} from './api.js?v=studio112';
+} from './api.js?v=studio113auth';
 import {
   createScope,
   runActive,
   jobActive,
   statuses,
   toolLabels
-} from './state.js?v=studio112';
+} from './state.js?v=studio113auth';
 import {
   readEvents
-} from './stream.js?v=studio112';
+} from './stream.js?v=studio113auth';
 import {
   PreviewImages,
   encodePhoto
-} from './media.js?v=studio112';
+} from './media.js?v=studio113auth';
 import {
   $,
   visible,
@@ -44,9 +44,27 @@ import {
   messages,
   plan,
   task
-} from './views.js?v=studio112';
+} from './views.js?v=studio113auth';
+
+import {SessionGuard, syncAuthRoute} from './session-guard.js?v=studio113auth';
 
 installWorkspaceLayout();
+const authGuard = new SessionGuard();
+let authMode = 'login', authPending = false, hostSessionTimer;
+function requireSession() {
+  if (authGuard.authenticated) return true;
+  if (authGuard.phase === 'guest') $('email').focus();
+  return false;
+}
+function navigationAccess() {
+  document.querySelectorAll('[data-tab], [data-new], #history-toggle').forEach(button => {
+    button.disabled = !authGuard.authenticated;
+  });
+}
+function authMessage(message = '') {
+  $('auth-error').textContent = message;
+  visible('auth-error', Boolean(message));
+}
 const selectedReference = new ReferenceContext(image);
 const creationManager = new CreationManager({
   afterDelete: () => {
@@ -154,6 +172,7 @@ async function inspect(runId) {
   });
 }
 async function open(id) {
+  if (!requireSession()) return;
   showTab('chat');
   clearWorkspace();
   photo(null);
@@ -252,6 +271,7 @@ async function pollJob(id, version, revision) {
   if (jobActive(job.status)) jobScope.later(() => safe(() => pollJob(id, version, revision)), 2000);
 }
 async function tasks(append = false) {
+  if (!requireSession()) return;
   if (!append) {
     showTab('tasks');
     cursor = null;
@@ -292,6 +312,7 @@ async function tasks(append = false) {
   }
 }
 async function start() {
+  if (!requireSession()) return;
   showTab('chat');
   clearWorkspace();
   conversation = '';
@@ -308,6 +329,10 @@ async function start() {
   await history();
 }
 async function session(newToken) {
+  clearTimeout(hostSessionTimer);
+  const authRevision = authGuard.checking();
+  navigationAccess();
+  visible('workspace-shell', false);
   scope.reset();
   previews.clear();
   clearWorkspace();
@@ -317,11 +342,22 @@ async function session(newToken) {
     return;
   }
   const version = scope.version;
-  const current = await request('/auth/me', {
-    signal: scope.signal
-  });
-  if (!scope.current(version)) return;
+  let current;
+  try {
+    current = await request('/auth/me', {signal: scope.signal});
+  } catch (error) {
+    if (scope.current(version)) {
+      setToken('');
+      signedOut();
+      authMessage(error.status === 401 ? '登录已失效，请重新登录。' : error.message);
+    }
+    return;
+  }
+  if (!scope.current(version) || !authGuard.accept(authRevision)) return;
   user = current;
+  navigationAccess();
+  syncAuthRoute(true);
+  authMessage();
   visible('boot', false);
   document.body.classList.add('signed-in');
   visible('auth', false);
@@ -348,6 +384,9 @@ async function session(newToken) {
 }
 
 function signedOut() {
+  authGuard.guest();
+  navigationAccess();
+  syncAuthRoute(false);
   receiveLocation(null);
   document.querySelectorAll('.photo-viewer').forEach(element => element.remove());
   scope.reset();
@@ -356,6 +395,15 @@ function signedOut() {
   conversation = '';
   photo(null);
   clearWorkspace();
+  posting = false;
+  submission = null;
+  clearPhotoOnSend = false;
+  selectedReference.clear();
+  ['messages', 'conversations', 'task-list', 'history-detail', 'plan'].forEach(id => $(id).replaceChildren());
+  $('goal').value = '';
+  $('password').value = '';
+  visible('saved-photo', false);
+  visible('reconnect', false);
   visible('boot', false);
   document.body.classList.remove('signed-in');
   visible('auth', true);
@@ -365,8 +413,10 @@ function signedOut() {
   $('status').textContent = '你的摄影创作空间';
 }
 
-document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => safe(() => button.dataset.tab === 'tasks' ? tasks() : conversation ? open(conversation) : start()));
-document.querySelectorAll('[data-new]').forEach(button => button.onclick = () => safe(start));
+document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => {
+  if (requireSession()) safe(() => button.dataset.tab === 'tasks' ? tasks() : conversation ? open(conversation) : start());
+});
+document.querySelectorAll('[data-new]').forEach(button => button.onclick = () => { if (requireSession()) safe(start); });
 document.querySelectorAll('[data-attach]').forEach(button => button.onclick = () => $('photo').click());
 document.querySelectorAll('[data-prompt]').forEach(button => button.onclick = () => {
   $('goal').value = button.dataset.prompt;
@@ -405,6 +455,7 @@ $('revise').onclick = () => {
 $('send-form').onsubmit = event => {
   event.preventDefault();
   safe(async () => {
+    if (!requireSession()) return;
     if (posting || runActive(currentRun?.status)) return;
     const goal = $('goal').value.trim();
     if (!goal) {
@@ -514,34 +565,41 @@ $('save-result').onclick = () => safe(async () => {
 });
 $('auth-form').onsubmit = event => {
   event.preventDefault();
+  if (authPending || !$('auth-form').reportValidity()) return;
+  authPending = true;
+  authMessage();
   safe(async () => {
     $('login').disabled = true;
+    $('register').disabled = true;
+    $('auth-form').setAttribute('aria-busy', 'true');
     try {
-      const data = await post('/auth/login', {
-        email: $('email').value,
-        password: $('password').value
+      const email = $('email').value.trim();
+      const data = await request(`/auth/${authMode}`, {
+        method: 'POST', auth: false,
+        body: {email, password: $('password').value,
+          ...(authMode === 'register' ? {nickname: email.split('@')[0]} : {})}
       });
       $('password').value = '';
       await session(data.bearer_token);
+    } catch (error) {
+      authMessage(error.message);
     } finally {
+      authPending = false;
       $('login').disabled = false;
+      $('register').disabled = false;
+      $('auth-form').removeAttribute('aria-busy');
     }
   });
 };
-$('register').onclick = () => safe(async () => {
-  $('register').disabled = true;
-  try {
-    const data = await post('/auth/register', {
-      email: $('email').value,
-      password: $('password').value,
-      nickname: $('email').value.split('@')[0]
-    });
-    $('password').value = '';
-    await session(data.bearer_token);
-  } finally {
-    $('register').disabled = false;
-  }
-});
+$('register').onclick = () => {
+  if (authPending) return;
+  authMode = authMode === 'login' ? 'register' : 'login';
+  $('login').textContent = authMode === 'login' ? '登录 Cammate' : '注册并开始';
+  $('register').textContent = authMode === 'login' ? '没有账号？创建账号' : '已有账号？返回登录';
+  $('auth-title').textContent = authMode === 'login' ? '登录你的摄影空间' : '创建你的 Cammate 账号';
+  $('password').autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+  authMessage();
+};
 $('logout').onclick = () => safe(async () => {
   try {
     await post('/auth/logout');
@@ -554,6 +612,7 @@ $('logout').onclick = () => safe(async () => {
 });
 window.addEventListener('cammate-session-expired', () => {
   signedOut();
+  authMessage('登录已失效，请重新登录。');
   if (document.body.classList.contains('embedded')) location.href = 'cammate://logout';
 });
 window.CammateHost = {
@@ -562,6 +621,7 @@ window.CammateHost = {
     if (data.location) receiveLocation(data.location);
     safe(async () => {
       await session(data.token);
+      if (!requireSession()) return;
       if (data.referenceId) {
         await start();
         await selectedReference.select(data.referenceId);
@@ -591,5 +651,18 @@ window.addEventListener('pagehide', () => {
   previews.clear();
   if (fileURL) URL.revokeObjectURL(fileURL);
 });
+window.addEventListener('pageshow', event => {
+  if (event.persisted && location.hash !== '#app') safe(() => session());
+});
+window.addEventListener('popstate', () => syncAuthRoute(authGuard.authenticated));
+window.addEventListener('pageshow', event => {
+  if (event.persisted && location.hash !== '#app') safe(() => session());
+});
+window.addEventListener('popstate', () => syncAuthRoute(authGuard.authenticated));
+navigationAccess();
 if (window.__cammateSession) window.CammateHost.receiveSession(window.__cammateSession);
 else if (location.hash !== '#app') safe(() => session());
+else hostSessionTimer = setTimeout(() => {
+  signedOut();
+  authMessage('未收到 App 登录信息，请返回 App 重新登录，或在此登录。');
+}, 8000);

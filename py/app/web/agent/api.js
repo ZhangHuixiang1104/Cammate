@@ -22,18 +22,19 @@ export async function request(path, {
   method = 'GET',
   body,
   signal,
-  raw = false
+  raw = false,
+  auth = true
 } = {}) {
   const url = new URL(path, location.origin);
   if (url.origin !== location.origin) throw new Error('不能向外部地址发送登录信息');
-  const sentToken = token;
+  const sentToken = auth ? token : '';
   let response;
   try {
     response = await fetch(url, {
       method,
       signal,
       headers: {
-        ...headers(),
+        ...(sentToken ? {Authorization: `Bearer ${sentToken}`} : {}),
         ...(body === undefined ? {} : {
           'Content-Type': 'application/json'
         })
@@ -51,12 +52,19 @@ export async function request(path, {
     try {
       data = await response.json();
     } catch {}
-    if (response.status === 401 && token === sentToken) {
+    if (response.status === 401 && sentToken && token === sentToken) {
       setToken('');
       window.dispatchEvent(new Event('cammate-session-expired'));
     }
-    const detail = typeof data.detail === 'string' ? data.detail :
-      response.status === 422 ? '请检查照片和输入内容。' : `请求未成功（${response.status}）`;
+    const messages = {
+      'invalid credentials': '邮箱或密码不正确，请检查后重试。',
+      'email already registered': '这个邮箱已注册，请切换到登录。',
+      'invalid email': '请输入有效的邮箱地址。',
+      'invalid session': '登录已失效，请重新登录。',
+      'session expired': '登录已过期，请重新登录。'
+    };
+    const detail = typeof data.detail === 'string' ? (messages[data.detail] || data.detail) :
+      response.status === 422 ? '请检查输入格式；密码长度为 6～128 个字符。' : `请求未成功（${response.status}）`;
     throw new ApiError(detail, response.status);
   }
   if (raw) return response;

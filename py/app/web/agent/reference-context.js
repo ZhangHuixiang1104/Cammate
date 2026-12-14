@@ -1,11 +1,11 @@
 /** Explicit reference context is distinct from the user's current photo attachment. */
 import {
   request
-} from './api.js?v=studio112';
+} from './api.js?v=studio113auth';
 import {
   $,
   visible
-} from './view-dom.js?v=studio112';
+} from './view-dom.js?v=studio113auth';
 export class ReferenceContext {
   constructor(loadImage) {
     this.id = null;

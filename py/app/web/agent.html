@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F8F5EE"><title>Cammate · 摄影创作工作台</title><link href="/agent/assets/agent.css?v=studio112" rel="stylesheet"></head><body>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F8F5EE"><title>Cammate · 摄影创作工作台</title><link href="/agent/assets/agent.css?v=studio113auth" rel="stylesheet"></head><body>
 <svg aria-hidden="true" class="symbol-defs"><defs>
 <symbol id="i-frame" viewBox="0 0 24 24"><path d="M8 3H4v4m12-4h4v4M4 17v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="4"/></symbol>
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></symbol>
@@ -15,7 +15,7 @@
 </defs></svg>
 <header class="topbar"><div class="brand"><span class="brand-mark"><svg><use href="#i-frame"/></svg></span>Cammate</div><nav><button data-tab="chat" class="active">摄影助手</button><button data-tab="tasks">创作记录</button></nav><div class="right"><span id="status" class="status-label">你的摄影创作空间</span><button class="icon-button mobile-history" id="history-toggle" aria-label="查看历史对话"><svg><use href="#i-menu"/></svg></button><button class="icon-button" data-new aria-label="新建对话"><svg><use href="#i-plus"/></svg></button><button class="quiet hidden" id="logout">退出</button></div></header>
 <div class="page-error"><div id="error" class="notice hidden" role="alert"></div><button class="quiet hidden" id="reconnect">重新连接</button></div>
-<div class="auth-card hidden" id="auth"><div class="plan-kicker">YOUR CREATIVE SPACE</div><h1>今天想拍点什么？</h1><p>使用你的 Cammate 账号，继续讨论方案、查看创作进度与作品。</p><form id="auth-form"><label for="email">邮箱</label><input id="email" type="email" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" minlength="6" required><button type="submit" id="login" class="primary">登录 Cammate</button><button type="button" class="quiet" id="register">没有账号？注册并开始</button></form></div>
+<div class="auth-card hidden" id="auth"><div class="plan-kicker">YOUR CREATIVE SPACE</div><h1 id="auth-title">登录你的摄影空间</h1><p>使用你的 Cammate 账号，继续讨论方案、查看创作进度与作品。</p><form id="auth-form"><label for="email">邮箱</label><input id="email" type="email" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required><p id="auth-error" class="auth-error hidden" role="alert"></p><button type="submit" id="login" class="primary">登录 Cammate</button><button type="button" class="quiet" id="register">没有账号？创建账号</button></form></div>
 <div class="boot" id="boot">正在准备你的创作空间…</div>
 <div class="app hidden" id="workspace-shell"><div class="layout">
 <aside id="sidebar"><button class="new" data-new><svg><use href="#i-plus"/></svg>开始新的创作</button><div class="eyebrow">我的创作对话</div><div class="history" id="conversations"></div><button class="new" data-tab="tasks">查看创作记录与作品</button><div class="native-actions native-only"><a href="cammate://compose">直接融合</a><a href="cammate://cocreate">双人合创</a></div><p class="note">选一张照片，说说你的想法。<br>一起找到适合你的创作方向。</p></aside>
@@ -33,4 +33,4 @@
 </div></div>
 
 <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" hidden><nav class="bottom-nav standalone-nav"><button class="active" data-tab="chat"><svg><use href="#i-spark"/></svg>摄影助手</button><button data-tab="tasks"><svg><use href="#i-grid"/></svg>创作记录</button></nav>
-<script type="module" src="/agent/assets/agent.js?v=studio112"></script></body></html>
+<script type="module" src="/agent/assets/agent.js?v=studio113auth"></script></body></html>

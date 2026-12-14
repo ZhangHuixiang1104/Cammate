@@ -6,16 +6,16 @@ export {
   busy,
   stage
 }
-from './view-dom.js?v=studio112';
+from './view-dom.js?v=studio113auth';
 export {
   messages
 }
-from './view-conversation.js?v=studio112';
+from './view-conversation.js?v=studio113auth';
 export {
   plan
 }
-from './view-plan.js?v=studio112';
+from './view-plan.js?v=studio113auth';
 export {
   task
 }
-from './view-task.js?v=studio112';
+from './view-task.js?v=studio113auth';

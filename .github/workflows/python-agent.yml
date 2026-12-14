@@ -19,3 +19,7 @@ jobs:
           COMMUNITY_SEED_ENABLED: 'false'
           PHOTO_AGENT_RAG_BACKEND: lexical
           PHOTO_AGENT_TOOL_TRANSPORT: local
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test py/tests/frontend_contract.test.mjs py/tests/web_session.test.mjs

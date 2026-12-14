@@ -1,7 +1,7 @@
 import {
   statuses,
   toolLabels
-} from './state.js?v=studio112';
+} from './state.js?v=studio113auth';
 export const $ = id => document.getElementById(id);
 export const visible = (id, show) => $(id).classList.toggle('hidden', !show);
 export function text(tag, value, parent, className = '') {

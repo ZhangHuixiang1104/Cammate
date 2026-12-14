@@ -5,6 +5,7 @@ import os
 from fastapi import FastAPI
 from app.api.routes.auth import router as auth_router
 from app.api.routes.photo_agent import router as agent_router
+from app.api.routes.web_entry import router as web_router
 from app.core.database import ensure_db
 from app.services.photo_agent.runtime import AgentRuntime
 
@@ -32,6 +33,7 @@ def create_agent_app(runtime: AgentRuntime | None = None):
     app = FastAPI(title="Cammate Photography Agent", version="1.0.0", lifespan=lifespan)
     app.include_router(auth_router)
     app.include_router(agent_router)
+    app.include_router(web_router)
     from app.api.routes.references import router as reference_router
     from app.api.routes.creation_actions import router as creation_router
 

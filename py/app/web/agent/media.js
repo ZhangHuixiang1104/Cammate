@@ -1,6 +1,6 @@
 import {
   request
-} from './api.js?v=studio112';
+} from './api.js?v=studio113auth';
 
 export class PreviewImages {
   constructor() {

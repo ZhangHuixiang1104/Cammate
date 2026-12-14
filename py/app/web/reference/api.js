@@ -1,7 +1,7 @@
 import {
   request,
   setToken
-} from '/agent/assets/api.js?v=studio112';
+} from '/agent/assets/api.js?v=studio113auth';
 export {
   setToken
 };
