@@ -116,7 +116,7 @@ compose.agent.yml包含Redis、API、Worker与共享数据卷配置，启动API�
 
 ## 7. 文件阅读顺序
 
-本机根目录：C:\Users\zixia\Desktop\第21届SRTP立项+人工智能场景识别与人像分析系统研究+G类+张惠湘+曲美霞+15266125512\Cammate。
+本机根目录：..。
 
 1. `py/app/models/photo_agent.py`：输入、工具参数、方案类型。
 2. `py/app/services/photo_agent/engine.py`：核心工具循环，先看模型结果如何变成工具调用。
