@@ -25,3 +25,12 @@ export function syncAuthRoute(authenticated) {
   const path = authenticated ? '/agent/ui' : '/agent/login';
   if (location.pathname !== path) history.replaceState(null, '', path);
 }
+
+export function readWebEntry(search) {
+  const query = new URLSearchParams(search);
+  if (query.get('next') === 'references') return {page: 'references', referenceId: null, compose: false};
+  const value = query.get('reference') || '';
+  const id = /^[1-9]\d*$/.test(value) ? Number(value) : 0;
+  const referenceId = Number.isSafeInteger(id) && id > 0 ? id : null;
+  return {page: 'agent', referenceId, compose: Boolean(referenceId) && query.get('intent') === 'compose'};
+}

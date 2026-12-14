@@ -8,7 +8,8 @@ globalThis.location = {origin:'https://cammate.test'};
 globalThis.window = new EventTarget();
 const root=path.join(import.meta.dirname,'../app/web/agent');
 const {SessionGuard}=await import(pathToFileURL(path.join(root,'session-guard.js')));
-const api=await import(pathToFileURL(path.join(root,'api.js')).href+'?v=studio113auth');
+const {readWebEntry}=await import(pathToFileURL(path.join(root,'session-guard.js')));
+const api=await import(pathToFileURL(path.join(root,'api.js')).href+'?v=studio114web');
 const {readEvents}=await import(pathToFileURL(path.join(root,'stream.js')));
 
 test('only a verified current session can open private navigation',()=>{
@@ -20,6 +21,13 @@ test('only a verified current session can open private navigation',()=>{
 test('late old verification cannot replace the latest session',()=>{
   const gate=new SessionGuard(),first=gate.checking(),second=gate.checking();
   assert.equal(gate.accept(first),false);assert.equal(gate.accept(second),true);
+});
+test('web return destinations are fixed and reference identifiers are validated',()=>{
+  assert.deepEqual(readWebEntry('?next=references'),{page:'references',referenceId:null,compose:false});
+  assert.deepEqual(readWebEntry('?next=https://evil.test'),{page:'agent',referenceId:null,compose:false});
+  assert.deepEqual(readWebEntry('?reference=42&intent=compose'),{page:'agent',referenceId:42,compose:true});
+  assert.equal(readWebEntry('?reference=-1').referenceId,null);
+  assert.equal(readWebEntry('?reference=9007199254740992').referenceId,null);
 });
 test('invalid credentials are not a session-expiry event or authenticated request',async t=>{
   const original=globalThis.fetch;t.after(()=>globalThis.fetch=original);

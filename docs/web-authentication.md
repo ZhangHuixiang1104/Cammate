@@ -50,3 +50,7 @@ node --test py/tests/frontend_contract.test.mjs py/tests/web_session.test.mjs
 ```
 
 2026-12-14 另在隔离浏览器验证登录、刷新、注销、服务端失效、手机布局及 Android 宿主会话衔接；线上演示账号实际登录通过。这次验收没有提交付费模型或云端出图任务，也没有重新打包 APK。
+
+## 拍摄参考网页
+
+`/references/ui` 复用同源会话，通过 `/auth/me` 验证后再显示私人图库。未登录时跳转至固定的 `/agent/login?next=references`，登录后返回参考页；返回目标只接受内部枚举，不接受外部地址。参考可通过经过校验的编号带入助手，后端仍会核对归属。退出和过期处理在两个网页之间一致。安卓 `#app` 宿主注入与原生协议跳转保留。

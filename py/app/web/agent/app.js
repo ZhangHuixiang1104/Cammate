@@ -1,39 +1,39 @@
 import {
   CreationManager
-} from './creation-manager.js?v=studio113auth';
+} from './creation-manager.js?v=studio114web';
 import {
   ReferenceContext
-} from './reference-context.js?v=studio113auth';
+} from './reference-context.js?v=studio114web';
 import {
   currentLocation,
   receiveLocation
-} from './location.js?v=studio113auth';
+} from './location.js?v=studio114web';
 import {
   renderAnswer
-} from './view-answer.js?v=studio113auth';
+} from './view-answer.js?v=studio114web';
 import {
   installWorkspaceLayout
-} from './layout.js?v=studio113auth';
+} from './layout.js?v=studio114web';
 import {
   request,
   post,
   setToken,
   hasToken
-} from './api.js?v=studio113auth';
+} from './api.js?v=studio114web';
 import {
   createScope,
   runActive,
   jobActive,
   statuses,
   toolLabels
-} from './state.js?v=studio113auth';
+} from './state.js?v=studio114web';
 import {
   readEvents
-} from './stream.js?v=studio113auth';
+} from './stream.js?v=studio114web';
 import {
   PreviewImages,
   encodePhoto
-} from './media.js?v=studio113auth';
+} from './media.js?v=studio114web';
 import {
   $,
   visible,
@@ -44,9 +44,9 @@ import {
   messages,
   plan,
   task
-} from './views.js?v=studio113auth';
+} from './views.js?v=studio114web';
 
-import {SessionGuard, syncAuthRoute} from './session-guard.js?v=studio113auth';
+import {SessionGuard, syncAuthRoute, readWebEntry} from './session-guard.js?v=studio114web';
 
 installWorkspaceLayout();
 const authGuard = new SessionGuard();
@@ -355,6 +355,11 @@ async function session(newToken) {
   }
   if (!scope.current(version) || !authGuard.accept(authRevision)) return;
   user = current;
+  const entry = readWebEntry(location.search);
+  if (!document.body.classList.contains('embedded') && entry.page === 'references') {
+    location.replace('/references/ui');
+    return;
+  }
   navigationAccess();
   syncAuthRoute(true);
   authMessage();
@@ -365,6 +370,14 @@ async function session(newToken) {
   $('status').textContent = current.nickname || '创作工作台';
   visible('logout', true);
   visible('send-form', true);
+  if (!document.body.classList.contains('embedded') && entry.referenceId) {
+    await start();
+    await selectedReference.select(entry.referenceId);
+    if (entry.compose) $('goal').value = '我想使用这张参考图进行创作，请先帮我确认方案。';
+    window.history.replaceState(null, '', '/agent/ui');
+    $('goal').focus();
+    return;
+  }
   const saved = sessionStorage.getItem(key());
   const recent = saved ? null : await request('/agent/conversations', {
     signal: scope.signal

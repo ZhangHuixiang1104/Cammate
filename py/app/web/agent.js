@@ -1,1 +1,1 @@
-import './app.js?v=studio113auth';
+import './app.js?v=studio114web';

@@ -3,8 +3,9 @@ import {
   send,
   remove,
   photo,
-  setToken
-} from './api.js?v=112';
+  setToken,
+  hasToken
+} from './api.js?v=113web';
 import {
   $,
   node,
@@ -12,13 +13,13 @@ import {
   button,
   notice,
   clearImages
-} from './view.js?v=112';
+} from './view.js?v=113web';
 import {
   renderDetail
-} from './detail.js?v=112';
-import {ReferenceHistory} from './history.js?v=112';
+} from './detail.js?v=113web';
+import {ReferenceHistory} from './history.js?v=113web';
 const bookmark=new ReferenceHistory();
-let sessionRevision=0;
+let sessionRevision=0, hostSessionTimer;
 
 let tab = 'mine',
   selected = null,
@@ -37,6 +38,13 @@ function stop() {
 
 function native(action) {
   bookmark.save(selected,window.scrollY);
+  if (!document.body.classList.contains('embedded')) {
+    const match = /^(refchat|refcompose)\/([1-9]\d*)$/.exec(action);
+    if (match) {
+      location.assign('/agent/ui?reference=' + encodeURIComponent(match[2]) + (match[1] === 'refcompose' ? '&intent=compose' : ''));
+    } else $('app-required').showModal();
+    return;
+  }
   location.href = 'cammate://' + action;
 }
 async function list(append = false) {
@@ -187,26 +195,54 @@ $('upload-form').onsubmit = event => {
     }
   });
 };
-window.CammateHost = {
-  receiveSession(data) {
+async function openSession(data = {}, embedded = false) {
+    clearTimeout(hostSessionTimer);
     notice();
-    document.body.classList.add('embedded');
-    setToken(data.token);
+    stop();
+    if (embedded) document.body.classList.add('embedded');
+    if (data.token !== undefined) setToken(data.token);
+    if (!hasToken()) { leaveSession(); return; }
     clearImages();
     const current=++sessionRevision;
-    safe(async()=>{
-      const user=data.userId?{id:data.userId}:await get('/auth/me');
+      const user=await get('/auth/me');
       if(current!==sessionRevision)return;
       bookmark.configure(user.id);
+      document.body.classList.remove('session-pending');
       const id=data.referenceId||bookmark.current()?.id;
       if(id){try{await detail(id,true);return;}catch(error){if(error.status!==404)throw error;}}
       await list();
-    });
+}
+function leaveSession() {
+  ++sessionRevision;
+  stop();
+  clearImages();
+  $('gallery').replaceChildren();
+  $('detail-content').replaceChildren();
+  document.body.classList.add('session-pending');
+  if (document.body.classList.contains('embedded')) location.href='cammate://logout';
+  else location.replace('/agent/login?next=references');
+}
+window.CammateHost = {
+  receiveSession(data) {
+    safe(()=>openSession(data,true));
   }
 };
+window.addEventListener('cammate-session-expired',leaveSession);
+$('web-logout').onclick=()=>safe(async()=>{
+  try { await send('/auth/logout',{}); }
+  finally { setToken('');leaveSession(); }
+});
+$('close-app-required').onclick=()=>$('app-required').close();
 window.addEventListener('pagehide', () => {
+  clearTimeout(hostSessionTimer);
   stop();
   clearImages();
 });
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&!document.body.classList.contains('embedded'))safe(()=>openSession());
+});
 if (window.__cammateSession) window.CammateHost.receiveSession(window.__cammateSession);
-else notice('请从已登录的 Cammate App 打开拍摄参考。');
+else if(location.hash==='#app') {
+  document.body.classList.add('embedded');
+  hostSessionTimer=setTimeout(()=>notice('未收到 App 登录信息，请返回 App 重新登录。'),8000);
+} else safe(()=>openSession());

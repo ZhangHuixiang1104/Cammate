@@ -1,9 +1,9 @@
 import {
   renderPlaces
-} from './view-places.js?v=studio113auth';
+} from './view-places.js?v=studio114web';
 import {
   text
-} from './view-dom.js?v=studio113auth';
+} from './view-dom.js?v=studio114web';
 
 export function cleanText(value = '') {
   return String(value).replace(/\*\*|__|`/g, '').replace(/^\s*#{1,6}\s+/gm, '')

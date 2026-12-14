@@ -1,6 +1,6 @@
 import {
   request
-} from './api.js?v=studio113auth';
+} from './api.js?v=studio114web';
 
 // The parser is separate from DOM rendering and preserves incomplete frames.
 export class EventParser {

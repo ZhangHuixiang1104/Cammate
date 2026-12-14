@@ -1,10 +1,10 @@
 import {
   statuses
-} from './state.js?v=studio113auth';
+} from './state.js?v=studio114web';
 import {
   $,
   visible
-} from './view-dom.js?v=studio113auth';
+} from './view-dom.js?v=studio114web';
 export function task(job, loadImage) {
   visible('job-card', true);
   $('job-title').textContent = statuses[job.status] || '创作任务';

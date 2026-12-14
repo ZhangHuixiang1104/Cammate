@@ -3,7 +3,7 @@ import {
   node,
   image,
   button
-} from './view.js?v=112';
+} from './view.js?v=113web';
 export function renderDetail(data, {
   generate,
   deleteReference,

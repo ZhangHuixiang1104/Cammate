@@ -1,9 +1,11 @@
 import {
   request,
-  setToken
-} from '/agent/assets/api.js?v=studio113auth';
+  setToken,
+  hasToken
+} from '/agent/assets/api.js?v=studio114web';
 export {
-  setToken
+  setToken,
+  hasToken
 };
 export const get = path => request(path);
 export const send = (path, body, method = 'POST') => request(path, {
