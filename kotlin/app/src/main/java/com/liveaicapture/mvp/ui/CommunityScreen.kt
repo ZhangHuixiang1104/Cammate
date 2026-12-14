@@ -1,5 +1,7 @@
 package com.liveaicapture.mvp.ui
 
+import androidx.compose.ui.graphics.Color
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,6 +44,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.liveaicapture.mvp.ui.features.community.CommunityFeedTile
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +64,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
+import com.liveaicapture.mvp.ui.components.PostPhoto as AsyncImage
 import coil.request.ImageRequest
 import com.liveaicapture.mvp.data.CommunityCommentItem
 import com.liveaicapture.mvp.data.CommunityPostItem
@@ -69,6 +74,8 @@ import com.liveaicapture.mvp.ui.components.CamMatePage
 import com.liveaicapture.mvp.ui.components.PublishEntrySheet
 import com.liveaicapture.mvp.ui.components.SectionCard
 import okhttp3.Headers
+import com.liveaicapture.mvp.ui.support.postPreviewUrl
+import com.liveaicapture.mvp.ui.support.scopedImageKey
 
 private data class CommunityPhotoTypeOption(
     val raw: String,
@@ -171,25 +178,16 @@ fun CommunityScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        CamMatePage(
-            title = "",
-            showHeader = false,
-            bottomBar = {
-                AppBottomNav(currentTab = AppRootTab.Community) { tab ->
-                    when (tab) {
-                        AppRootTab.Capture -> openCapture()
-                        AppRootTab.Community -> Unit
-                        AppRootTab.Settings -> openSettings()
-                    }
-                }
-            },
-        ) {
-            item {
+        com.liveaicapture.mvp.ui.features.community.CommunityFeedLayout(
+            posts = visiblePosts, loading = state.loadingFeed, hasMore = state.feedHasMore,
+            pickerMode = pickerMode, onRefresh = { viewModel.refreshCommunityFeed(reset = true) },
+            onMore = { viewModel.refreshCommunityFeed(reset = false) },
+            header = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .offset(y = (-6).dp),
+
+                        ,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
@@ -206,7 +204,7 @@ fun CommunityScreen(
                             modifier = Modifier.weight(1f),
                             singleLine = true,
                             placeholder = { Text("\u6309\u7167\u7247\u7c7b\u578b\u6216\u5173\u952e\u8bcd\u641c\u7d22") },
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(10.dp),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
                                 onSearch = { viewModel.updateRecommendationPlaceTag(searchInput) },
@@ -215,8 +213,8 @@ fun CommunityScreen(
                         Surface(
                             modifier = Modifier.size(48.dp),
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f),
-                            tonalElevation = 1.dp,
+                            color = Color.Transparent,
+                            tonalElevation = 0.dp,
                         ) {
                             IconButton(
                                 onClick = { viewModel.updateRecommendationPlaceTag(searchInput) },
@@ -237,87 +235,29 @@ fun CommunityScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         communityPhotoTypes.forEach { type ->
-                            FilterChip(
-                                selected = selectedPhotoType == type.raw,
-                                onClick = { selectedPhotoType = type.raw },
-                                label = { Text(type.label) },
-                            )
+                            TextButton(onClick = { selectedPhotoType = type.raw }) {
+                                Text(type.label, color = if (selectedPhotoType == type.raw)
+                                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
-            }
-
-            item {
-                if (state.loadingFeed) {
-                    SectionCard {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                } else if (visiblePosts.isEmpty()) {
-                    SectionCard {
-                        Text("\u6682\u65e0\u5e16\u5b50", color = MaterialTheme.colorScheme.secondary)
-                        Button(
-                            onClick = { viewModel.refreshCommunityFeed(reset = true) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("\u5237\u65b0")
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        visiblePosts.forEach { post ->
-                            CommunityFeedCard(
-                                post = post,
-                                authHeader = state.authHeader,
-                                canDelete = authState.user?.id == post.userId,
-                                deleting = state.deletingPostIds.contains(post.id),
-                                onClick = {
-                                    if (pickerMode) {
-                                        onPickReference?.invoke(post.id)
-                                    } else {
-                                        openPostDetail(post.id)
-                                    }
-                                },
-                                onRelay = {
-                                    if (pickerMode) {
-                                        onPickReference?.invoke(post.id)
-                                    } else {
-                                        openAiComposeWithPost(post.id)
-                                    }
-                                },
-                                onDeletePost = { pendingDeletePostId = post.id },
-                                relayLabel = if (pickerMode) "选择" else "接力",
-                            )
-                        }
-                        TextButton(
-                            onClick = { viewModel.refreshCommunityFeed(reset = false) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                when {
-                                    state.loadingFeed -> "\u52a0\u8f7d\u4e2d..."
-                                    state.feedHasMore -> "\u52a0\u8f7d\u66f4\u591a"
-                                    else -> "\u6ca1\u6709\u66f4\u591a\u4e86"
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
+            }, tile = { post ->
+                CommunityFeedTile(post=post, authHeader=state.authHeader,
+                    canDelete=authState.user?.id==post.userId,
+                    deleting=state.deletingPostIds.contains(post.id),
+                    onClick={ if(pickerMode) onPickReference?.invoke(post.id) else openPostDetail(post.id) },
+                    onRelay={ if(pickerMode) onPickReference?.invoke(post.id) else openAiComposeWithPost(post.id) },
+                    onDeletePost={pendingDeletePostId=post.id},
+                    relayLabel=if(pickerMode) "选择" else "用作创作参考")
+            })
 
         if (!pickerMode) {
             FloatingActionButton(
                 onClick = { showPublishSheet = true },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 92.dp),
+                    .padding(end = 20.dp, bottom = 20.dp),
                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = "\u53d1\u5e03")
@@ -381,6 +321,7 @@ fun CommunityPostDetailScreen(
 
     LaunchedEffect(postId) {
         viewModel.loadComments(postId)
+        viewModel.recordPostViewed(postId)
     }
 
     LaunchedEffect(state.errorMessage) {
@@ -492,9 +433,9 @@ fun PostCard(
             contentDescription = "community-tool-post-${post.id}",
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
+                .aspectRatio(com.liveaicapture.mvp.ui.components.photoAspect(post.imageWidth, post.imageHeight))
                 .clip(RoundedCornerShape(18.dp)),
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
         )
         Text(
             text = post.userNickname,
@@ -513,100 +454,6 @@ fun PostCard(
             Button(onClick = onRequestRemake, modifier = Modifier.weight(1f)) {
                 Text("\u67e5\u770b\u53c2\u6570")
             }
-        }
-    }
-}
-
-@Composable
-private fun CommunityFeedCard(
-    post: CommunityPostItem,
-    authHeader: String,
-    canDelete: Boolean,
-    deleting: Boolean,
-    onClick: () -> Unit,
-    onRelay: () -> Unit,
-    onDeletePost: () -> Unit,
-    relayLabel: String,
-) {
-    val context = LocalContext.current
-    val request = rememberPostRequest(
-        context = context,
-        imageUrl = post.imageUrl,
-        authHeader = authHeader,
-    )
-
-    SectionCard(
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            UserAvatar(name = post.userNickname)
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = post.userNickname,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (canDelete) {
-                    TextButton(
-                        onClick = onDeletePost,
-                        enabled = !deleting,
-                    ) {
-                        Text(if (deleting) "删除中" else "删除")
-                    }
-                }
-                TextButton(onClick = onRelay) {
-                    Text(relayLabel)
-                }
-            }
-        }
-        AsyncImage(
-            model = request,
-            contentDescription = "community-post-${post.id}",
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(18.dp)),
-            contentScale = ContentScale.Crop,
-        )
-        if (post.caption.isNotBlank()) {
-            Text(
-                text = post.caption,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatText(
-                icon = {
-                    Icon(
-                        Icons.Outlined.FavoriteBorder,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                text = post.likeCount.toString(),
-            )
-            StatText(
-                icon = {
-                    Icon(
-                        Icons.Outlined.ChatBubbleOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                text = post.commentCount.toString(),
-            )
         }
     }
 }
@@ -634,8 +481,11 @@ private fun CommunityDetailCard(
         context = context,
         imageUrl = post.imageUrl,
         authHeader = authHeader,
+        preview = false,
     )
 
+    var showFullPhoto by remember(post.id) { mutableStateOf(false) }
+    if (showFullPhoto) com.liveaicapture.mvp.ui.components.FullPhoto(request, "社区作品", { showFullPhoto=false })
     SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -665,7 +515,7 @@ private fun CommunityDetailCard(
                     }
                 }
                 TextButton(onClick = onRelay) {
-                    Text("\u63a5\u529b")
+                    Text("用于打卡")
                 }
             }
         }
@@ -675,9 +525,9 @@ private fun CommunityDetailCard(
             contentDescription = "community-detail-${post.id}",
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(18.dp)),
-            contentScale = ContentScale.Crop,
+                .aspectRatio(com.liveaicapture.mvp.ui.components.photoAspect(post.imageWidth, post.imageHeight))
+                .clip(RoundedCornerShape(18.dp)).clickable { showFullPhoto=true },
+            contentScale = ContentScale.Fit,
         )
 
         if (post.caption.isNotBlank()) {
@@ -796,9 +646,12 @@ private fun rememberPostRequest(
     context: android.content.Context,
     imageUrl: String,
     authHeader: String,
+    preview: Boolean = true,
 ): ImageRequest {
     return ImageRequest.Builder(context)
-        .data(imageUrl)
+        .data((if (preview) postPreviewUrl(imageUrl) else imageUrl))
+        .memoryCacheKey(scopedImageKey((if (preview) postPreviewUrl(imageUrl) else imageUrl), authHeader))
+        .diskCacheKey(scopedImageKey((if (preview) postPreviewUrl(imageUrl) else imageUrl), authHeader))
         .crossfade(true)
         .headers(
             Headers.Builder().apply {

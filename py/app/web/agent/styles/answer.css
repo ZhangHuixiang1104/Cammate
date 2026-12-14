@@ -1,0 +1,29 @@
+.answer-summary { color:var(--ink); font-weight:500; margin:0 0 10px; }
+.answer-actions { margin:8px 0 12px; padding-left:20px; }
+.answer-actions li { margin:8px 0; padding-left:3px; }
+.answer-question { margin:12px 0 0; color:var(--gold); }
+.answer-details { margin:12px 0; font-size:13px; }
+.answer-details summary { color:var(--muted); cursor:pointer; padding:5px 0; }
+.answer-details p { font-size:13px; white-space:pre-wrap; }
+.knowledge-evidence b { display:block; margin-top:12px; font-weight:500; }
+.weather-evidence { border-left:2px solid var(--gold); background:var(--soft); padding:12px 14px; border-radius:0 10px 10px 0; margin:16px 0; }
+.weather-evidence b { display:block; font-size:14px; font-weight:500; }
+.weather-evidence p { margin:6px 0; font-size:13px; }
+.weather-evidence small,.weather-evidence a { display:block; font-size:11px; color:var(--muted); line-height:1.7; }
+.weather-evidence a { color:var(--gold); margin-top:5px; }
+.answer-references { display:flex; gap:12px; overflow-x:auto; padding:10px 0; }
+.answer-reference { width:150px; flex:0 0 150px; min-width:0; }
+.answer-reference img { display:block; width:150px; height:125px; border-radius:10px; object-fit:cover; background:var(--soft); }
+.answer-reference b { display:block; font-size:12px; font-weight:500; margin-top:8px; overflow-wrap:anywhere; }
+.answer-reference small { display:block; font-size:11px; color:var(--muted); line-height:1.6; }
+.user-row { flex-direction:column; align-items:flex-end; }
+.message-photo { padding:0; border:0; background:transparent; border-radius:14px; overflow:hidden; max-width:70%; margin-bottom:8px; }
+.message-photo img { display:block; width:auto; max-width:100%; max-height:260px; object-fit:contain; }
+.photo-viewer { width:min(92vw,900px); max-height:92dvh; border:0; border-radius:16px; background:var(--paper,#faf7f0); padding:14px; }
+.photo-viewer::backdrop { background:rgba(15,15,15,.7); }
+.photo-viewer img { display:block; max-width:100%; max-height:78dvh; margin:auto; object-fit:contain; }
+
+.place-results { margin-top:18px; }
+.place-result { padding:14px 0; border-bottom:1px solid var(--line); }
+.place-result p { margin:6px 0; }
+.place-result a { display:inline-block; padding:10px 0; color:var(--gold); }

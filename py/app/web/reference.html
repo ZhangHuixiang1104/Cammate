@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Cammate · 拍摄参考</title><link rel="stylesheet" href="/references/assets/style.css?v=112"></head>
+<body><main>
+<header><div><p class="eyebrow">CAMMATE</p><h1>找到下一张的拍法</h1></div><button id="upload" class="primary">＋ 上传参考</button></header>
+<p class="intro">收藏喜欢的画面，拆解光线与构图，再带着自己的方案去拍。</p>
+<div id="error" class="notice" role="alert" hidden></div>
+<section id="library"><nav><button id="mine" class="selected">我的参考</button><button id="discover">发现参考</button></nav>
+<form id="search" hidden><select id="scene" aria-label="拍摄场景"><option value="portrait">人像</option><option value="general">通用</option><option value="landscape">风景</option><option value="food">美食</option><option value="night">夜景</option><option value="pet">宠物</option><option value="flower">花草</option></select><input id="query" maxlength="48" placeholder="海边、街头、室内……" aria-label="参考地点"><button>查找</button></form>
+<p id="empty" class="empty" hidden></p><div id="gallery" class="gallery"></div><button id="more" class="quiet" hidden>加载更多</button></section>
+<section id="detail" hidden><button id="back" class="quiet">‹ 返回参考</button><div id="detail-content"></div></section>
+<dialog id="upload-dialog"><form id="upload-form"><h2>自己的照片，也可以成为参考</h2><p>保存为私有参考，不会发布到社区。选择后可生成机位方案。</p><input type="file" id="photo" accept="image/jpeg,image/png,image/webp" required><label>标题<input id="title" maxlength="80" value="我的拍摄参考" required></label><div class="actions"><button id="close-upload" type="button">取消</button><button class="primary" id="save-upload">保存参考</button></div></form></dialog>
+<input id="standalone-token" placeholder="请从已登录的 Cammate App 打开" hidden>
+</main><script type="module" src="/references/assets/app.js?v=112"></script></body></html>

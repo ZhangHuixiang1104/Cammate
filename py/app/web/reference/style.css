@@ -1,0 +1,320 @@
+@import url('/agent/assets/tokens.css?v=studio112');
+body {
+  background:var(--bg);
+  color:var(--ink)
+}
+
+main {
+  max-width:960px;
+  margin:auto;
+  padding:20px 18px 44px
+}
+
+header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px
+}
+
+h1 {
+  font-size:25px;
+  line-height:1.35;
+  font-weight:600
+}
+
+h2 {
+  font-size:20px;
+  line-height:1.5;
+  font-weight:550
+}
+
+p {
+  line-height:1.75
+}
+
+header .primary {
+  white-space:nowrap;
+  font-size:13px;
+  padding:10px 13px
+}
+
+.eyebrow {
+  font-size:11px;
+  letter-spacing:.12em;
+  color:var(--gold);
+  margin:0 0 7px
+}
+
+.intro,.muted {
+  font-size:13px;
+  color:var(--muted)
+}
+
+.intro {
+  margin:14px 0 22px
+}
+
+nav {
+  display:flex;
+  border-bottom:1px solid var(--line);
+  gap:24px;
+  margin-bottom:20px
+}
+
+nav button {
+  padding:12px 0;
+  color:var(--muted)
+}
+
+nav button.selected {
+  color:var(--ink);
+  border-bottom:2px solid var(--gold)
+}
+
+.gallery {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:22px 14px
+}
+
+.reference-tile {
+  min-width:0
+}
+
+.cover {
+  display:block;
+  width:100%;
+  padding:0;
+  aspect-ratio:4/5;
+  overflow:hidden;
+  border-radius:12px;
+  background:var(--soft)
+}
+
+.cover img {
+  width:100%;
+  height:100%;
+  object-fit:cover
+}
+
+.tile-title {
+  display:block;
+  text-align:left;
+  font-size:14px;
+  font-weight:500;
+  padding:10px 0 3px;
+  min-height:0;
+  line-height:1.55
+}
+
+.reference-tile small {
+  display:block;
+  color:var(--muted);
+  line-height:1.6;
+  font-size:12px
+}
+
+.hero {
+  display:block;
+  max-height:65vh;
+  width:100%;
+  object-fit:contain;
+  border-radius:12px;
+  background:var(--soft);
+  margin:18px 0
+}
+
+.actions {
+  display:flex;
+  gap:12px;
+  flex-wrap:wrap;
+  margin:16px 0
+}
+
+.danger {
+  color:#a44737
+}
+
+.quiet {
+  padding-left:0
+}
+
+.plan-form {
+  padding:24px 0;
+  border-top:1px solid var(--line);
+  margin-top:20px
+}
+
+.plan-form textarea,input,select {
+  font:inherit;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:12px;
+  min-width:0
+}
+
+.plan-form textarea {
+  width:100%;
+  margin:12px 0;
+  resize:vertical;
+  line-height:1.7
+}
+
+.shooting-plan {
+  border-top:1px solid var(--line);
+  padding:24px 0
+}
+
+.effect {
+  margin:8px 0 16px;
+  color:var(--muted)
+}
+
+dl {
+  display:grid;
+  grid-template-columns:80px minmax(0,1fr);
+  gap:12px;
+  font-size:14px;
+  line-height:1.7
+}
+
+dt {
+  color:var(--muted)
+}
+
+dd {
+  margin:0
+}
+
+ol {
+  padding-left:22px;
+  line-height:1.8;
+  font-size:14px
+}
+
+li {
+  margin:8px 0
+}
+
+.old-version {
+  margin-top:22px
+}
+
+.old-version summary {
+  min-height:44px;
+  color:var(--muted);
+  cursor:pointer
+}
+
+.notice,.progress {
+  padding:14px;
+  background:var(--soft);
+  border-radius:10px;
+  margin:14px 0;
+  line-height:1.7
+}
+
+.empty {
+  padding:40px 0;
+  color:var(--muted)
+}
+
+#search {
+  display:flex;
+  gap:8px;
+  margin:12px 0 24px
+}
+
+#search input {
+  width:100%
+}
+
+#search select {
+  max-width:100px
+}
+
+#search button {
+  white-space:nowrap
+}
+
+dialog {
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:var(--paper);
+  color:var(--ink);
+  width:min(90vw,480px);
+  padding:22px
+}
+
+dialog::backdrop {
+  background:rgba(20,20,20,.45)
+}
+
+dialog p {
+  font-size:14px;
+  color:var(--muted);
+  margin:10px 0
+}
+
+dialog label {
+  display:block;
+  margin-top:16px
+}
+
+dialog label input {
+  display:block;
+  width:100%;
+  margin-top:8px
+}
+
+input[type=file] {
+  max-width:100%
+}
+
+[hidden] {
+  display:none!important
+}
+
+@media(min-width:750px) {
+  .gallery {
+    grid-template-columns:repeat(3,minmax(0,1fr))
+  }
+
+  main {
+    padding:32px
+  }
+
+}
+
+.hero {
+  /* Some Android WebViews compute vh before their first measured layout. */
+  height:clamp(180px,62vw,320px);
+  max-height:none
+}
+
+.shooting-plan>summary {
+  font-size:18px;
+  font-weight:550;
+  line-height:1.6;
+  cursor:pointer;
+  padding:4px 0
+}
+
+.embedded header>div {
+  display:none
+}
+
+.embedded header {
+  justify-content:flex-end
+}
+
+.embedded .intro {
+  margin-top:8px;
+  font-size:12px
+}
+
+.embedded main {
+  padding-top:8px
+}

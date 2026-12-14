@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -53,6 +54,10 @@ class AnalyzeApiClient(
         recentTipTexts: List<String> = emptyList(),
         subjectCenter: Offset? = null,
         subjectBbox: Rect? = null,
+        shootingGoal: String = "",
+        previousObservation: String = "",
+        guidanceState: String = "",
+        guidanceIntent: String = "balanced",
         frameStable: Boolean,
         stabilityScore: Float,
         onRawLine: (String) -> Unit,
@@ -99,6 +104,10 @@ class AnalyzeApiClient(
                                 },
                             )
                         }
+                        put("shooting_goal", JsonPrimitive(shootingGoal.take(160)))
+                        put("previous_observation", JsonPrimitive(previousObservation.take(120)))
+                        put("guidance_state", JsonPrimitive(guidanceState.takeIf { it in setOf("adjust","hold","ready","uncertain") } ?: ""))
+                        put("guidance_intent",JsonPrimitive(if(guidanceIntent=="refine") "refine" else "balanced"))
                         put("frame_stable", JsonPrimitive(frameStable))
                         put("stability_score", JsonPrimitive(stabilityScore.coerceIn(0f, 1f)))
                     },
@@ -233,6 +242,19 @@ class AnalyzeApiClient(
                 )
             }
 
+            "guidance" -> AnalyzeEvent.Guidance(
+                state = obj["state"]?.jsonPrimitive?.content ?: "uncertain",
+                observation = obj["observation"]?.jsonPrimitive?.content.orEmpty(),
+                actionType = obj["action_type"]?.jsonPrimitive?.content ?: "none",
+                needsVisualRecheck = obj["needs_visual_recheck"]?.jsonPrimitive?.booleanOrNull ?: true,
+                focus = obj["focus"]?.jsonPrimitive?.content ?: "overall",
+                issueKey = obj["issue_key"]?.jsonPrimitive?.content.orEmpty(),
+                optionalInstruction = obj["optional_instruction"]?.jsonPrimitive?.content.orEmpty(),
+                checks = (obj["checks"] as? JsonObject)?.mapNotNull { (key,value) ->
+                    (value as? JsonPrimitive)?.content?.let { key to it }
+                }?.toMap().orEmpty(),
+            )
+
             "target" -> {
                 val bbox = parseNormRect(obj["bbox_norm"])
                 val center = parseNormPoint(obj["center_norm"])
@@ -258,7 +280,7 @@ class AnalyzeApiClient(
     }
 
     private fun parseNormPoint(element: JsonElement?): Offset? {
-        val arr = element?.jsonArray ?: return null
+        val arr = element as? JsonArray ?: return null
         if (arr.size < 2) return null
         val x = arr[0].jsonPrimitive.doubleOrNull ?: return null
         val y = arr[1].jsonPrimitive.doubleOrNull ?: return null
@@ -266,7 +288,7 @@ class AnalyzeApiClient(
     }
 
     private fun parseNormRect(element: JsonElement?): Rect? {
-        val arr = element?.jsonArray ?: return null
+        val arr = element as? JsonArray ?: return null
         if (arr.size < 4) return null
         val x1 = arr[0].jsonPrimitive.doubleOrNull ?: return null
         val y1 = arr[1].jsonPrimitive.doubleOrNull ?: return null

@@ -15,7 +15,8 @@ val localProperties = Properties().apply {
 }
 
 val defaultServerUrl = (
-    localProperties.getProperty("cammate.server.url")
+    providers.gradleProperty("cammateServerUrl").orNull
+        ?: localProperties.getProperty("cammate.server.url")
         ?: "http://10.0.2.2:8010"
 ).trim().ifBlank { "http://10.0.2.2:8010" }
 
@@ -27,8 +28,8 @@ android {
         applicationId = "com.liveaicapture.mvp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 12
+        versionName = "1.12"
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"$defaultServerUrl\"")
     }
 
@@ -84,4 +85,13 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation("junit:junit:4.13.2")
+}
+
+// Isolated layout validation harness; excluded from normal and delivery builds.
+if (providers.gradleProperty("cammateUiReview").orNull == "true") {
+    android.sourceSets.getByName("debug") {
+        kotlin.srcDir("../ui-review/java")
+        res.srcDir("../ui-review/res")
+        manifest.srcFile("../ui-review/AndroidManifest.xml")
+    }
 }

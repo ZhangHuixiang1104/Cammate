@@ -3,14 +3,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ClientContext(BaseModel):
+    guidance_contract_version: int = Field(default=2,ge=1,le=2)
+    guidance_intent: Literal["balanced","refine"] = "balanced"
     rotation_degrees: int = 0
     lens_facing: Literal["back", "front"] = "back"
     exposure_compensation: int = 0
     capture_mode: Literal["auto", "portrait", "general", "food"] = "auto"
+    shooting_goal: str = Field(default="", max_length=160)
+    previous_observation: str = Field(default="", max_length=120)
+    guidance_state: Literal["", "adjust", "hold", "ready", "uncertain"] = ""
     scene_hint: str | None = Field(default=None, max_length=24)
     previous_tip_text: str | None = Field(default=None, max_length=120)
     recent_tip_texts: list[str] = Field(default_factory=list)
@@ -21,7 +26,7 @@ class ClientContext(BaseModel):
 
 
 class AnalyzeRequest(BaseModel):
-    image_base64: str = Field(min_length=16)
+    image_base64: str = Field(min_length=16, max_length=4_000_000)
     client_context: ClientContext = ClientContext()
 
 
@@ -53,6 +58,18 @@ class UserView(BaseModel):
     id: int
     email: str
     nickname: str
+    bio: str = ""
+    avatar_url: str | None = None
+
+
+class ProfileUpdate(BaseModel):
+    model_config = {"extra": "forbid", "str_strip_whitespace": True}
+    nickname: str | None = Field(default=None, min_length=1, max_length=32)
+    bio: str | None = Field(default=None, max_length=80)
+
+
+class AvatarUpload(BaseModel):
+    image_base64: str = Field(min_length=16, max_length=6_000_000)
 
 
 class AuthResponse(BaseModel):
@@ -106,13 +123,19 @@ class CommunityPublishRequest(BaseModel):
     feedback_id: int = Field(ge=1)
     image_base64: str = Field(min_length=16)
     place_tag: str = Field(default="", max_length=48)
-    scene_type: Literal["portrait", "general", "landscape", "food", "night", "pet", "flower"] | None = "general"
+    scene_type: (
+        Literal["portrait", "general", "landscape", "food", "night", "pet", "flower"]
+        | None
+    ) = "general"
 
 
 class CommunityDirectPublishRequest(BaseModel):
     image_base64: str = Field(min_length=16)
     place_tag: str = Field(default="", max_length=48)
-    scene_type: Literal["portrait", "general", "landscape", "food", "night", "pet", "flower"] | None = "general"
+    scene_type: (
+        Literal["portrait", "general", "landscape", "food", "night", "pet", "flower"]
+        | None
+    ) = "general"
     caption: str = Field(default="", max_length=280)
     review_text: str = Field(default="", max_length=280)
     rating: int | None = Field(default=None, ge=1, le=5)
@@ -124,7 +147,10 @@ class CommunityDirectPublishRequest(BaseModel):
 class CommunityRelayPublishRequest(BaseModel):
     image_base64: str = Field(min_length=16)
     place_tag: str = Field(default="", max_length=48)
-    scene_type: Literal["portrait", "general", "landscape", "food", "night", "pet", "flower"] | None = "general"
+    scene_type: (
+        Literal["portrait", "general", "landscape", "food", "night", "pet", "flower"]
+        | None
+    ) = "general"
     caption: str = Field(default="", max_length=280)
     review_text: str = Field(default="", max_length=280)
     rating: int | None = Field(default=None, ge=1, le=5)
@@ -146,6 +172,8 @@ class CommunityPostView(BaseModel):
     user_nickname: str
     feedback_id: int | None = None
     image_url: str
+    image_width: int | None = None
+    image_height: int | None = None
     scene_type: str
     place_tag: str
     rating: int = Field(default=0, ge=0, le=5)
@@ -192,10 +220,24 @@ class CommunityRemakeAnalyzeResponse(BaseModel):
     placeholder_notes: list[str] = Field(default_factory=list)
 
 
-class CommunityComposeRequest(BaseModel):
-    reference_post_id: int = Field(ge=1)
+class CompositionSceneInput(BaseModel):
+    reference_post_id: int | None = Field(default=None, ge=1)
+    reference_image_base64: str | None = Field(default=None, min_length=16)
+    scene_hint: str = Field(default="general", max_length=24)
+    place_label: str = Field(default="", max_length=80)
+
+    @model_validator(mode="after")
+    def exactly_one_scene_source(self):
+        if (self.reference_post_id is None) == (self.reference_image_base64 is None):
+            raise ValueError("choose either a community scene or an uploaded scene image")
+        return self
+
+
+class CommunityComposeRequest(CompositionSceneInput):
     person_image_base64: str = Field(min_length=16)
     strength: float = Field(default=0.45, ge=0.0, le=1.0)
+    require_cloud: bool = True  # Compatibility field; all compositions are now cloud-only.
+    creative_prompt: str = Field(default="", max_length=4000)
 
 
 class CommunityComposeResponse(BaseModel):
@@ -207,11 +249,11 @@ class CommunityComposeResponse(BaseModel):
     placeholder_notes: list[str] = Field(default_factory=list)
 
 
-class CommunityCocreateComposeRequest(BaseModel):
-    reference_post_id: int = Field(ge=1)
+class CommunityCocreateComposeRequest(CompositionSceneInput):
     person_a_image_base64: str = Field(min_length=16)
     person_b_image_base64: str = Field(min_length=16)
     strength: float = Field(default=0.45, ge=0.0, le=1.0)
+    creative_prompt: str = Field(default="", max_length=4000)
 
 
 class CommunityCocreateComposeResponse(BaseModel):

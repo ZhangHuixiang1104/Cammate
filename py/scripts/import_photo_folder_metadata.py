@@ -23,11 +23,11 @@ from app.core.database import open_db
 from app.services.community_seed import _comment_templates_for_category
 from app.services.community_seed import _refresh_counts
 from app.services.community_seed import _tip_text_for_category
-from app.services.community_service import _ensure_safe_text
-from app.services.community_service import _normalize_caption
-from app.services.community_service import _normalize_place_tag
-from app.services.community_service import _normalize_review
-from app.services.community_service import _normalize_scene_type
+from app.services.community.common import _ensure_safe_text
+from app.services.community.common import _normalize_caption
+from app.services.community.common import _normalize_place_tag
+from app.services.community.common import _normalize_review
+from app.services.community.common import _normalize_scene_type
 
 _NICKNAME_POOL = [
     "阿澄",

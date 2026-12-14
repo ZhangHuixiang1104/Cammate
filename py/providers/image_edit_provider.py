@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import logging
 import os
-import textwrap
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -15,8 +15,11 @@ import httpx
 from fastapi import HTTPException
 from PIL import Image, ImageOps
 
+from providers.image_errors import ImageGenerationError
+from providers.image_diagnostics import upstream_problem, rejection
 from app.core.config import load_runtime_env
 from app.services.image_validation import decode_image_base64, open_validated_image
+from providers.retouch_prompts import build_retouch_prompt
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -35,25 +38,47 @@ class SourceImageGeometry:
 
 
 class DoubaoImageEditProvider:
-    def __init__(self, config_prefix: str = "ARK_IMAGE", fallback_prefix: str | None = None) -> None:
+    def __init__(
+        self, config_prefix: str = "ARK_IMAGE", fallback_prefix: str | None = None
+    ) -> None:
         load_runtime_env()
         self.config_prefix = config_prefix.strip().upper()
-        self.fallback_prefix = fallback_prefix.strip().upper() if fallback_prefix else None
+        self.fallback_prefix = (
+            fallback_prefix.strip().upper() if fallback_prefix else None
+        )
         self.api_url = self._cfg_str(
             "API_URL",
             "https://ark.cn-beijing.volces.com/api/v3/images/generations",
         )
         self.api_key = self._cfg_str("API_KEY", "")
         self.model = self._cfg_str("MODEL", "doubao-seedream-5-0-260128")
-        self.timeout_sec = self._env_float("TIMEOUT_SEC", 75.0, 10.0, 180.0)
+        self.timeout_sec = self._env_float("TIMEOUT_SEC", 120.0, 10.0, 180.0)
         self.size = self._cfg_str("SIZE", "2K")
-        self.response_format = self._env_choice("RESPONSE_FORMAT", "url", {"url", "b64_json"})
-        self.sequential = self._env_choice("SEQUENTIAL", "disabled", {"enabled", "disabled"})
+        self.response_format = self._env_choice(
+            "RESPONSE_FORMAT", "url", {"url", "b64_json"}
+        )
+        self.sequential = self._env_choice(
+            "SEQUENTIAL", "disabled", {"enabled", "disabled"}
+        )
         self.watermark = self._env_bool("WATERMARK", True)
         self.stream = self._env_bool("STREAM", False)
         self.max_input_side = self._env_int("MAX_INPUT_SIDE", 2048, 1024, 4096)
         self.jpeg_quality = self._env_int("JPEG_QUALITY", 94, 70, 98)
-        self.portrait_strength_floor = self._env_float("PORTRAIT_MIN_STRENGTH", 0.48, 0.20, 0.80)
+        self.portrait_strength_floor = self._env_float(
+            "PORTRAIT_MIN_STRENGTH", 0.48, 0.20, 0.80
+        )
+
+    async def compose(
+        self, person_images: list[str], scene_image: str, prompt: str,
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> RetouchResult:
+        if len(person_images) not in (1, 2) or not prompt.strip():
+            raise ImageGenerationError("请选择一或两张人物图及一张场景图",
+                                       code="image_request_invalid", retryable=False)
+        # Scene is the canvas reference. Person images always precede it in the API array.
+        return await self.retouch(image_base64=scene_image, preset="natural", strength=.5,
+            scene_hint="general", reference_images=[*person_images, scene_image],
+            progress_callback=progress_callback, _composition_prompt=prompt)
 
     async def retouch(
         self,
@@ -64,6 +89,8 @@ class DoubaoImageEditProvider:
         custom_prompt: str | None = None,
         progress_callback: Callable[[int], None] | None = None,
         image_bytes: bytes | None = None,
+        reference_images: list[str] | None = None,
+        *, _composition_prompt: str | None = None,
     ) -> RetouchResult:
 
         start_ts = time.perf_counter()
@@ -77,9 +104,12 @@ class DoubaoImageEditProvider:
             self.size,
             self.response_format,
         )
-        upload_base64, prep_meta = self._prepare_image_for_upload(image_base64, image_bytes)
+        upload_base64, prep_meta = await asyncio.to_thread(
+            self._prepare_image_for_upload, image_base64, image_bytes)
         if not self.api_key:
-            raise RuntimeError("ARK_IMAGE_API_KEY missing")
+            raise ImageGenerationError(
+                "云端图片生成服务未配置", code="image_configuration", retryable=False
+            )
         source_geometry = SourceImageGeometry(
             size=prep_meta["source_size"],
             orientation=prep_meta["source_orientation"],
@@ -94,7 +124,7 @@ class DoubaoImageEditProvider:
             len(image_base64 or ""),
             len(upload_base64 or ""),
         )
-        prompt = self._build_prompt(
+        prompt = _composition_prompt if _composition_prompt is not None else self._build_prompt(
             preset=preset,
             strength=strength,
             scene_hint=scene_hint,
@@ -106,114 +136,152 @@ class DoubaoImageEditProvider:
         )
         self._emit_progress(progress_callback, 56)
 
+        parsed = urlparse(self.api_url)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+        ):
+            raise ImageGenerationError(
+                "图片生成接口配置无效", code="image_configuration", retryable=False
+            )
         base_payload = {
             "model": self.model,
             "prompt": prompt,
-            "sequential_image_generation": self.sequential,
             "response_format": self.response_format,
             "size": self.size,
-            "stream": self.stream,
             "watermark": self.watermark,
         }
-        payload_candidates = [
-            {**base_payload, "image": f"data:image/jpeg;base64,{upload_base64}"},
-            {**base_payload, "image": upload_base64},
-        ]
-
+        # New Seedream models do not accept the old group-generation option.
+        # Omit disabled/default options instead of sending unsupported fields.
+        if self.sequential != "disabled":
+            base_payload["sequential_image_generation"] = self.sequential
+        if self.stream:
+            base_payload["stream"] = True
+        if reference_images is not None:
+            if not 2 <= len(reference_images) <= 10:
+                raise ImageGenerationError(
+                    "融合需要2到10张参考图",
+                    code="image_request_invalid",
+                    retryable=False,
+                )
+            async def prepare_reference(item):
+                # The scene was already prepared for canvas metadata. Reuse those bytes.
+                if item == image_base64:
+                    return "data:image/jpeg;base64," + upload_base64
+                value, _ = await asyncio.to_thread(self._prepare_image_for_upload, item)
+                return "data:image/jpeg;base64," + value
+            images = await asyncio.gather(*(prepare_reference(item) for item in reference_images))
+            payload_candidates = [{**base_payload, "image": images}]
+        else:
+            payload_candidates = [{**base_payload, "image": "data:image/jpeg;base64," + upload_base64}]
+        logger.info("image.edit.prepared images=%d elapsed_ms=%d", len(reference_images) if reference_images else 1,
+                    int((time.perf_counter() - start_ts) * 1000))
         headers = {
-            "Authorization": f"Bearer {self.api_key}",
+            "Authorization": "Bearer " + self.api_key,
             "Content-Type": "application/json",
         }
-
-        async with httpx.AsyncClient(timeout=self.timeout_sec) as client:
-            last_error: Exception | None = None
-            for index, payload in enumerate(payload_candidates, start=1):
-                image_variant = "data_uri" if index == 1 else "plain_base64"
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(self.timeout_sec, connect=8.0, write=30.0, pool=5.0), trust_env=False, follow_redirects=False
+        ) as client:
+            for index, payload in enumerate(payload_candidates):
+                accepted = False
                 try:
-                    logger.info(
-                        "retouch.provider.call attempt=%d variant=%s timeout=%.1fs",
-                        index,
-                        image_variant,
-                        self.timeout_sec,
-                    )
                     self._emit_progress(progress_callback, 62)
-                    resp = await client.post(self.api_url, headers=headers, json=payload)
-                    upstream_req = self._extract_upstream_request_id(resp)
-                    logger.info(
-                        "retouch.provider.http attempt=%d status=%d upstream_req=%s",
-                        index,
-                        resp.status_code,
-                        upstream_req,
+                    network_started = time.perf_counter()
+                    response = await client.post(
+                        self.api_url, headers=headers, json=payload
                     )
-                    resp.raise_for_status()
-                    data = resp.json()
+                    response.raise_for_status()
+                    accepted = True
+                    logger.info("image.edit.cloud_response elapsed_ms=%d", int((time.perf_counter() - network_started) * 1000))
+                    data = response.json()
+                    if not isinstance(data, dict):
+                        raise ValueError("invalid image response")
                     self._emit_progress(progress_callback, 78)
-                    b64 = await self._extract_image_base64(
-                        client,
-                        data,
-                        progress_callback=progress_callback,
+                    download_started = time.perf_counter()
+                    encoded = await self._extract_image_base64(
+                        client, data, progress_callback=progress_callback
                     )
-                    if b64:
-                        fixed_b64, geometry_fixed = self._normalize_output_geometry(
-                            b64,
-                            source_geometry=source_geometry,
-                        )
-                        self._emit_progress(progress_callback, 96)
-                        logger.info(
-                            "retouch.provider.success attempt=%d upstream_req=%s elapsed_ms=%d output_chars=%d geometry_fixed=%s",
-                            index,
-                            upstream_req,
-                            int((time.perf_counter() - start_ts) * 1000),
-                            len(fixed_b64),
-                            geometry_fixed,
-                        )
-                        return RetouchResult(
-                            image_base64=fixed_b64,
-                            provider="doubao",
-                            model=self.model,
-                        )
-                    last_error = RuntimeError(f"empty image result upstream_req={upstream_req}")
-                    logger.warning(
-                        "retouch.provider.empty attempt=%d upstream_req=%s",
-                        index,
-                        upstream_req,
+                    if not encoded:
+                        raise ValueError("empty image response")
+                    encoded = self._normalize_base64_image(encoded)
+                    # An HTTP 200 does not prove that the body contains an image.
+                    with open_validated_image(decode_image_base64(encoded)):
+                        pass
+                    logger.info("image.edit.result_ready download_validate_ms=%d total_ms=%d",
+                                int((time.perf_counter() - download_started) * 1000),
+                                int((time.perf_counter() - start_ts) * 1000))
+                    self._emit_progress(progress_callback, 96)
+                    return RetouchResult(
+                        image_base64=encoded, provider="seedream", model=self.model
                     )
                 except httpx.HTTPStatusError as exc:
-                    upstream_req = self._extract_upstream_request_id(exc.response)
-                    detail = exc.response.text.strip().replace("\n", " ")[:260]
-                    last_error = RuntimeError(
-                        f"upstream_http_{exc.response.status_code} upstream_req={upstream_req} detail={detail}"
-                    )
-                    logger.warning(
-                        "retouch.provider.fail attempt=%d variant=%s stage=http status=%d upstream_req=%s",
-                        index,
-                        image_variant,
-                        exc.response.status_code,
-                        upstream_req,
-                    )
-                except Exception as exc:
-                    last_error = exc
-                    logger.warning(
-                        "retouch.provider.fail attempt=%d variant=%s stage=runtime reason=%r",
-                        index,
-                        image_variant,
-                        exc,
-                    )
-                    continue
+                    status = exc.response.status_code
+                    # Only retry a different input representation after an explicit
+                    # validation rejection. Never duplicate a paid call on timeout.
+                    upstream_code, upstream_id, upstream_message = upstream_problem(exc.response)
+                    logger.warning("image.edit.rejected status=%d code=%s upstream_req=%s reason=%s images=%d",
+                                   status, upstream_code, upstream_id, upstream_message,
+                                   len(reference_images) if reference_images else 1)
+                    code, description, retryable = rejection(status,upstream_code,upstream_message)
+                    if accepted:
+                        code, description, retryable = "image_outcome_unknown", "生成响应已收到，但结果下载失败，需核查后再处理", False
+                    reference = f"；错误码 {upstream_code}" if upstream_code!='unknown' else ""
+                    if upstream_id: reference += f"；请求编号 {upstream_id}"
+                    raise ImageGenerationError(f"{description}（HTTP {status}{reference}）",
+                                               code=code, retryable=retryable) from exc
+                except httpx.TimeoutException as exc:
+                    raise ImageGenerationError(
+                        "图片生成请求超时",
+                        code="image_outcome_unknown",
+                        retryable=False,
+                    ) from exc
+                except httpx.TransportError as exc:
+                    raise ImageGenerationError(
+                        "图片生成服务暂不可达",
+                        code="image_outcome_unknown",
+                        retryable=False,
+                    ) from exc
+                except ImageGenerationError:
+                    raise
+                except (ValueError, TypeError, HTTPException) as exc:
+                    raise ImageGenerationError(
+                        "图片生成服务未返回有效图片",
+                        code="image_invalid_response",
+                        retryable=False,
+                    ) from exc
+        raise ImageGenerationError("图片生成失败")
 
-        raise RuntimeError(f"Doubao retouch failed: {last_error}")
-
-    def _prepare_image_for_upload(self, image_base64: str, image_bytes: bytes | None = None) -> tuple[str, dict[str, Any]]:
-        raw = image_bytes if image_bytes is not None else decode_image_base64(image_base64)
+    def _prepare_image_for_upload(
+        self, image_base64: str, image_bytes: bytes | None = None
+    ) -> tuple[str, dict[str, Any]]:
+        raw = (
+            image_bytes
+            if image_bytes is not None
+            else decode_image_base64(image_base64)
+        )
         try:
             with open_validated_image(raw) as image:
+                source_size = image.size
+                # Already-normalized JPEGs from the job submission do not need recompression.
+                if image.format == "JPEG" and image.mode == "RGB" and image.getexif().get(274, 1) == 1 and max(image.size) <= self.max_input_side:
+                    return base64.b64encode(raw).decode("ascii"), {
+                        "resized": False, "source_size": source_size,
+                        "source_orientation": self._orientation_by_size(source_size),
+                    }
                 display_image = ImageOps.exif_transpose(image)
                 rgb = display_image.convert("RGB")
                 source_size = rgb.size
                 source_orientation = self._orientation_by_size(source_size)
                 resized = False
                 if max(rgb.size) > self.max_input_side:
-                    rgb.thumbnail((self.max_input_side, self.max_input_side), Image.Resampling.LANCZOS)
+                    rgb.thumbnail(
+                        (self.max_input_side, self.max_input_side),
+                        Image.Resampling.LANCZOS,
+                    )
                     resized = True
                 out = io.BytesIO()
                 rgb.save(out, format="JPEG", quality=self.jpeg_quality, optimize=True)
@@ -236,80 +304,7 @@ class DoubaoImageEditProvider:
             return "square"
         return "landscape" if width > height else "portrait"
 
-    def _normalize_output_geometry(
-        self,
-        image_base64: str,
-        source_geometry: SourceImageGeometry,
-    ) -> tuple[str, bool]:
-        cleaned = self._normalize_base64_image(image_base64)
-        try:
-            raw = base64.b64decode(cleaned, validate=True)
-        except Exception:
-            logger.warning("retouch.provider.geometry skip reason=invalid_output_base64")
-            return image_base64, False
 
-        try:
-            with Image.open(io.BytesIO(raw)) as image:
-                output = ImageOps.exif_transpose(image).convert("RGB")
-                geometry_fixed = False
-                output, orientation_fixed = self._rotate_output_to_match_orientation(
-                    output,
-                    source_geometry.orientation,
-                )
-                geometry_fixed = geometry_fixed or orientation_fixed
-
-                output_ratio = output.width / max(1, output.height)
-                source_ratio = source_geometry.size[0] / max(1, source_geometry.size[1])
-                ratio_delta = abs(output_ratio - source_ratio)
-                if output.size != source_geometry.size or ratio_delta > 0.003:
-                    if ratio_delta <= 0.01:
-                        output = output.resize(source_geometry.size, Image.Resampling.LANCZOS)
-                    else:
-                        output = ImageOps.fit(
-                            output,
-                            source_geometry.size,
-                            method=Image.Resampling.LANCZOS,
-                            centering=(0.5, 0.45),
-                        )
-                    geometry_fixed = True
-
-                out = io.BytesIO()
-                output.save(out, format="JPEG", quality=self.jpeg_quality, optimize=True)
-                if geometry_fixed:
-                    logger.info(
-                        "retouch.provider.geometry fixed source_size=%s source_orientation=%s final_size=%s",
-                        source_geometry.size,
-                        source_geometry.orientation,
-                        output.size,
-                    )
-                return base64.b64encode(out.getvalue()).decode("utf-8"), geometry_fixed
-        except Exception as exc:
-            logger.warning("retouch.provider.geometry skip reason=%r", exc)
-            return image_base64, False
-
-    def _rotate_output_to_match_orientation(
-        self,
-        output: Image.Image,
-        source_orientation: str,
-    ) -> tuple[Image.Image, bool]:
-        if source_orientation not in {"landscape", "portrait"}:
-            return output, False
-        output_orientation = self._orientation_by_size(output.size)
-        if output_orientation in {source_orientation, "square"}:
-            return output, False
-
-        rotate_cw = output.rotate(90, expand=True)
-        if self._orientation_by_size(rotate_cw.size) == source_orientation:
-            return rotate_cw, True
-        rotate_ccw = output.rotate(-90, expand=True)
-        if self._orientation_by_size(rotate_ccw.size) == source_orientation:
-            return rotate_ccw, True
-        logger.warning(
-            "retouch.provider.geometry skip reason=cannot_match source=%s output=%s",
-            source_orientation,
-            output_orientation,
-        )
-        return output, False
 
     def _normalize_base64_image(self, image_base64: str) -> str:
         text = image_base64.strip()
@@ -332,77 +327,10 @@ class DoubaoImageEditProvider:
         }
         return mapping.get(value, "portrait_beauty")
 
-    def _build_prompt(
-        self,
-        preset: str,
-        strength: float,
-        scene_hint: str | None,
-        custom_prompt: str | None,
-    ) -> str:
-        strength_norm = max(0.0, min(1.0, strength))
-        scene_text = (scene_hint or "general").strip().lower() or "general"
-        custom_text = (custom_prompt or "").strip()
-        preset_key = self._normalize_preset(preset)
-        applied_strength = strength_norm
-        if not custom_text and preset_key == "portrait_beauty":
-            applied_strength = max(strength_norm, self.portrait_strength_floor)
-        strength_pct = int(applied_strength * 100)
-
-        subject_lock = textwrap.dedent(
-            """
-            This is an image editing task, not a new image generation task.
-            Keep the original camera orientation, original canvas aspect ratio, and the overall framing of the input photo.
-            Do not rotate the image sideways and do not change it into a different crop ratio.
-            Preserve the number of subjects, their identity, visible body coverage, pose intent, and the main scene layout.
-            Do not add or remove people, body parts, props, or buildings.
-            No face swap, no pasted portrait look, no floating face, no oversized head, no hard cutout edges, and no cartoon rendering.
-            """
-        ).strip().replace("\n", " ")
-
-        if custom_text:
-            return textwrap.dedent(
-                f"""
-                {subject_lock}
-                Scene hint: {scene_text}. Blend intensity: {strength_pct}%.
-                Edit brief: {custom_text}
-                Rebuild the visible person or people as a natural part of the same photograph.
-                Keep the subject scale believable for the scene perspective, horizon, and camera distance.
-                Prefer a slightly smaller and more natural person over an oversized person.
-                Keep head size natural relative to the whole frame and avoid tight face-dominant framing unless the input already is a close portrait.
-                Match perspective, lighting direction, exposure, white balance, depth of field, contact shadows, reflections, and edge transitions.
-                Preserve the uploaded identity, clothing category, clothing colors, and visible pose coverage.
-                Never invent missing limbs, never fabricate a larger body, and never reveal body areas that are not visible in the input.
-                Return only the final edited image.
-                """
-            ).strip().replace("\n", " ")
-
-        preset_map = {
-            "bg_cleanup": (
-                "Clean distracting background clutter, repair small artifacts, and keep the subject natural. "
-                "Do not change identity, pose, or composition."
-            ),
-            "portrait_beauty": (
-                "Do natural portrait cleanup only: improve uneven skin tone, reduce minor blemishes, "
-                "and enhance eyes and facial clarity while keeping realistic skin texture and facial proportions. "
-                "No plastic skin and no influencer-face reshaping."
-            ),
-            "color_grade": (
-                "Improve tonal balance, contrast, color temperature, and depth while keeping realistic details. "
-                "Do not redesign the scene or alter subject scale."
-            ),
-        }
-        preset_text = preset_map[preset_key]
-        if scene_text != "portrait":
-            preset_text += " If the input does not already contain a person, do not introduce one."
-        return textwrap.dedent(
-            f"""
-            {subject_lock}
-            Scene hint: {scene_text}. Preset: {preset_key}. Strength: {strength_pct}%.
-            {preset_text}
-            Only perform realistic photo retouching. Do not replace the main subject and do not redraw the image into a different composition.
-            Return only the final edited image.
-            """
-        ).strip().replace("\n", " ")
+    def _build_prompt(self, preset: str, strength: float, scene_hint: str | None,
+                      custom_prompt: str | None) -> str:
+        return build_retouch_prompt(self._normalize_preset(preset), strength,
+                                    scene_hint or "general", custom_prompt or "")
 
     async def _extract_image_base64(
         self,
@@ -487,7 +415,7 @@ class DoubaoImageEditProvider:
             parsed.path[:120] or "/",
         )
         self._emit_progress(progress_callback, 86)
-        resp = await client.get(url)
+        resp = await client.get(url, timeout=httpx.Timeout(20.0,connect=8.0,write=10.0,pool=5.0))
         upstream_req = self._extract_upstream_request_id(resp)
         logger.info(
             "retouch.provider.download.http status=%d upstream_req=%s",
@@ -504,7 +432,9 @@ class DoubaoImageEditProvider:
         self._emit_progress(progress_callback, 92)
         return encoded
 
-    def _emit_progress(self, progress_callback: Callable[[int], None] | None, progress: int) -> None:
+    def _emit_progress(
+        self, progress_callback: Callable[[int], None] | None, progress: int
+    ) -> None:
         if progress_callback is None:
             return
         try:
@@ -513,7 +443,13 @@ class DoubaoImageEditProvider:
             logger.debug("retouch.provider.progress_callback failed", exc_info=True)
 
     def _extract_upstream_request_id(self, response: httpx.Response) -> str:
-        for key in ("x-request-id", "x-tt-logid", "x-logid", "x-amzn-requestid", "trace-id"):
+        for key in (
+            "x-request-id",
+            "x-tt-logid",
+            "x-logid",
+            "x-amzn-requestid",
+            "trace-id",
+        ):
             value = response.headers.get(key, "").strip()
             if value:
                 return value
@@ -552,7 +488,9 @@ class DoubaoImageEditProvider:
             return default
         return raw.lower() in {"1", "true", "yes", "on"}
 
-    def _env_int(self, suffix: str, default: int, min_value: int, max_value: int) -> int:
+    def _env_int(
+        self, suffix: str, default: int, min_value: int, max_value: int
+    ) -> int:
         raw = self._cfg_raw(suffix)
         if raw is None:
             return default
@@ -562,7 +500,9 @@ class DoubaoImageEditProvider:
             return default
         return max(min_value, min(max_value, value))
 
-    def _env_float(self, suffix: str, default: float, min_value: float, max_value: float) -> float:
+    def _env_float(
+        self, suffix: str, default: float, min_value: float, max_value: float
+    ) -> float:
         raw = self._cfg_raw(suffix)
         if raw is None:
             return default

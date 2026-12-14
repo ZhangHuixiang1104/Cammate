@@ -56,6 +56,13 @@ fun EditProfileScreen(
     openCamera: () -> Unit,
 ) {
     val authState by viewModel.authUiState.collectAsStateWithLifecycle()
+    val localContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(authState.errorMessage) {
+        authState.errorMessage?.let { message ->
+            android.widget.Toast.makeText(localContext, message, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.clearAuthError()
+        }
+    }
     val user = authState.user
     val nickname = user?.nickname.orEmpty().ifBlank { "用户名" }
     val bio = user?.bio.orEmpty()
@@ -69,7 +76,7 @@ fun EditProfileScreen(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri ->
         showAvatarSheet = false
-        viewModel.updateProfileAvatarUri(uri?.toString())
+        uri?.let { viewModel.updateProfileAvatarUri(it.toString()) }
     }
 
     CamMatePage(

@@ -66,9 +66,11 @@ class YunetFaceDetector:
 
         out: list[BoxCandidate] = []
         for face in faces:
-            if len(face) < 5:
+            if len(face) < 15:
                 continue
-            x, y, w, h, score = float(face[0]), float(face[1]), float(face[2]), float(face[3]), float(face[4])
+            x, y, w, h, score = float(face[0]), float(face[1]), float(face[2]), float(face[3]), float(face[14])
+            if not np.isfinite([x, y, w, h, score]).all():
+                continue
             if score < self._score_threshold:
                 continue
             x1 = max(0.0, min(x, float(image_width)))

@@ -1,0 +1,1 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity android:name="com.liveaicapture.mvp.qa.UiReviewActivity" android:exported="true" android:label="Cammate UI review" /></application></manifest>

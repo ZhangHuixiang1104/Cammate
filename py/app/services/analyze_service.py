@@ -11,6 +11,7 @@ from typing import Any
 from app.models.schemas import AnalyzeRequest
 from providers.factory import get_provider
 from scene_detector import get_scene_detector
+from app.vision.runtime import detect
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -32,7 +33,11 @@ def normalize_event(event: dict[str, Any]) -> dict[str, Any]:
         event["mode"] = mode
         event["confidence"] = _clamp01(event.get("confidence", 0.5), 0.5)
     elif etype == "strategy":
-        target = event.get("target_point_norm", [0.5, 0.5])
+        target = event.get("target_point_norm")
+        if not isinstance(target, list) or len(target) != 2:
+            event["target_point_norm"] = None
+            event["grid"] = "none"
+            return event
         event["target_point_norm"] = [
             _clamp01(target[0] if len(target) > 0 else 0.5, 0.5),
             _clamp01(target[1] if len(target) > 1 else 0.5, 0.5),
@@ -60,7 +65,7 @@ def normalize_event(event: dict[str, Any]) -> dict[str, Any]:
             event["exposure_compensation"] = 0
     elif etype == "ui":
         text = str(event.get("text", "请微调构图。")).strip()
-        event["text"] = text[:24] if text else "请微调构图。"
+        event["text"] = text[:60] if text else "画面暂时看不清，请稍后重试。"
         if event.get("level") not in {"info", "warn"}:
             event["level"] = "info"
     return event
@@ -79,7 +84,6 @@ async def event_stream(req: AnalyzeRequest, raw_bytes: bytes):
 async def _event_stream(req: AnalyzeRequest, raw_bytes: bytes):
     start_ts = time.perf_counter()
     request_id = uuid.uuid4().hex[:8]
-    detector = get_scene_detector()
     provider = get_provider()
     provider_timeout_sec = _read_timeout_sec()
     total_budget_sec = _read_total_budget_sec()
@@ -89,10 +93,11 @@ async def _event_stream(req: AnalyzeRequest, raw_bytes: bytes):
     if capture_mode not in {"auto", "portrait", "general", "food"}:
         capture_mode = "auto"
 
-    scene_result = detector.detect(
+    scene_result = await detect(
         raw_bytes,
         capture_mode=capture_mode,
         scene_hint=str(client_ctx.get("scene_hint") or ""),
+        factory=get_scene_detector, max_wait=.5,
     )
 
     # Keep provider prompt in sync with latest fused detector output.

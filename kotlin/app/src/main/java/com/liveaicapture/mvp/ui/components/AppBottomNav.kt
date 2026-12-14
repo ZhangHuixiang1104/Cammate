@@ -26,6 +26,7 @@ fun AppBottomNav(
     currentTab: AppRootTab,
     onSelect: (AppRootTab) -> Unit,
 ) {
+    if (LocalRootNavigationProvided.current) return
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)) {
         AppRootTab.entries.forEach { tab ->
             NavigationBarItem(

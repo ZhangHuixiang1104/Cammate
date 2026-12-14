@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, Request
+from typing import Literal
+from app.services.community.post_media import read_post_image, etag_matches, record_post_view
 
 from app.api.deps import require_admin
 from app.api.deps import require_user
@@ -84,12 +86,28 @@ async def recommendations(
 
 
 @router.get("/posts/{post_id}/image")
-async def post_image(
+def post_image(
     post_id: int,
+    request: Request,
+    variant: Literal["original", "thumb_320", "thumb_640"] = Query("original"),
     current_user: AuthUser = Depends(require_user),
 ) -> Response:
-    data, mime = community_service.load_post_image(post_id, current_user.id)
-    return Response(content=data, media_type=mime)
+    image = read_post_image(post_id, variant)
+    headers = {
+        "Cache-Control": "private, no-cache",
+        "ETag": image.etag,
+        "Vary": "Authorization",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if etag_matches(request.headers.get("if-none-match"), image.etag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=image.body, media_type=image.media_type, headers=headers)
+
+
+@router.post("/posts/{post_id}/view", status_code=204)
+def post_view(post_id: int, current_user: AuthUser = Depends(require_user)):
+    record_post_view(post_id, current_user.id)
+    return Response(status_code=204)
 
 
 @router.post("/posts/{post_id}/likes", response_model=CommunityLikeResponse)
@@ -253,4 +271,18 @@ async def admin_report_action(
     req: CommunityModerationActionRequest,
     admin_user_id: int = Depends(require_admin),
 ) -> CommunityReportView:
-    return community_service.moderate_report(admin_user_id=admin_user_id, report_id=report_id, req=req)
+    return community_service.moderate_report(
+        admin_user_id=admin_user_id, report_id=report_id, req=req
+    )
+
+
+@router.get("/creative/jobs")
+def creative_history(
+    limit: int = Query(20, ge=1, le=50),
+    before: int | None = Query(None, ge=1),
+    status: str = Query(default="all"),
+    current_user: AuthUser = Depends(require_user),
+):
+    from app.services.community.creation_queries import list_creations
+
+    return list_creations(current_user.id, limit, before, status)

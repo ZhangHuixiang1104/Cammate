@@ -1,56 +1,22 @@
 package com.liveaicapture.mvp.ui.theme
-
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.liveaicapture.mvp.R
 
-private val CamMateSerif = FontFamily(
-    Font(R.font.noto_serif_sc_variable, weight = FontWeight.Normal),
-    Font(R.font.noto_serif_sc_variable, weight = FontWeight.Medium),
-    Font(R.font.noto_serif_sc_variable, weight = FontWeight.SemiBold),
-    Font(R.font.noto_serif_sc_variable, weight = FontWeight.Bold),
-    Font(R.font.noto_serif_sc_variable, weight = FontWeight.ExtraBold),
-)
-
+// Use the same readable system family on native screens and the Agent workspace.
 val Typography = Typography(
-    headlineLarge = TextStyle(
-        fontFamily = CamMateSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = CamMateSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = CamMateSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = CamMateSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = CamMateSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-    ),
-    bodySmall = TextStyle(
-        fontFamily = CamMateSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
-    ),
+    headlineLarge = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.SemiBold, fontSize=30.sp, lineHeight=40.sp),
+    headlineMedium = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.SemiBold, fontSize=26.sp, lineHeight=36.sp),
+    headlineSmall = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.SemiBold, fontSize=23.sp, lineHeight=32.sp),
+    titleLarge = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.SemiBold, fontSize=22.sp, lineHeight=30.sp),
+    titleMedium = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Medium, fontSize=18.sp, lineHeight=26.sp),
+    titleSmall = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Medium, fontSize=16.sp, lineHeight=24.sp),
+    bodyLarge = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Normal, fontSize=16.sp, lineHeight=25.sp),
+    bodyMedium = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Normal, fontSize=15.sp, lineHeight=23.sp),
+    bodySmall = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Normal, fontSize=13.sp, lineHeight=20.sp),
+    labelLarge = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Medium, fontSize=14.sp, lineHeight=21.sp),
+    labelMedium = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Medium, fontSize=12.sp, lineHeight=18.sp),
+    labelSmall = TextStyle(fontFamily=FontFamily.SansSerif, fontWeight=FontWeight.Medium, fontSize=11.sp, lineHeight=16.sp),
 )

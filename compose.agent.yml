@@ -1,0 +1,69 @@
+name: cammate-agent
+x-runtime: &runtime
+  APP_ENV: production
+  APP_DB_PATH: /data/agent.db
+  CREATIVE_QUEUE_BACKEND: redis
+  CREATIVE_REDIS_URL: redis://redis:6379/0
+  CREATIVE_EMBEDDED_WORKER: "false"
+  CREATIVE_STORAGE_PROVIDER: local
+  COMMUNITY_UPLOAD_DIR: /data/uploads
+  COMMUNITY_CREATIVE_RESULT_DIR: /data/results
+  COMMUNITY_SEED_ENABLED: "true"
+  PHOTO_AGENT_API_URL: ${PHOTO_AGENT_API_URL:-https://api.deepseek.com/chat/completions}
+  PHOTO_AGENT_API_KEY: ${PHOTO_AGENT_API_KEY:-}
+  PHOTO_AGENT_MODEL: ${PHOTO_AGENT_MODEL:-deepseek-flash}
+  AI_PROVIDER: external
+  ARK_CHAT_API_URL: ${ARK_CHAT_API_URL:-https://api.deepseek.com/chat/completions}
+  ARK_API_KEY: ${ARK_API_KEY:-}
+  ARK_MODEL: ${ARK_MODEL:-deepseek-flash}
+  ARK_REASONING_EFFORT: none
+  COMMUNITY_IMAGE_API_URL: ${COMMUNITY_IMAGE_API_URL:-}
+  COMMUNITY_IMAGE_API_KEY: ${COMMUNITY_IMAGE_API_KEY:-}
+  COMMUNITY_IMAGE_MODEL: ${COMMUNITY_IMAGE_MODEL:-}
+  ARK_IMAGE_API_URL: ${ARK_IMAGE_API_URL:-}
+  ARK_IMAGE_API_KEY: ${ARK_IMAGE_API_KEY:-}
+  ARK_IMAGE_MODEL: ${ARK_IMAGE_MODEL:-}
+  COMMUNITY_IMAGE_RESPONSE_FORMAT: b64_json
+  PHOTO_AGENT_RAG_BACKEND: vector
+  PHOTO_AGENT_RAG_INDEX_PATH: /data/rag/knowledge.sqlite
+  PHOTO_AGENT_EMBEDDING_CACHE: /data/embedding-models
+  PHOTO_AGENT_TOOL_TRANSPORT: mcp
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: [redis-server, --appendonly, "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    environment: *runtime
+    ports: ["127.0.0.1:8010:8010"]
+    volumes: [app-data:/data]
+    command: [sh, -c, "python py/scripts/build_rag_index.py && python py/scripts/run_agent_server.py --host 0.0.0.0"]
+    depends_on:
+      redis: {condition: service_healthy}
+    healthcheck:
+      start_period: 180s
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    environment: *runtime
+    command: [python, py/scripts/run_creative_worker.py]
+    volumes: [app-data:/data]
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_healthy}
+volumes:
+  app-data:
+  redis-data:

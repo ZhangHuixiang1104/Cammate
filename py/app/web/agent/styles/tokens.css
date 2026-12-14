@@ -1,0 +1,161 @@
+:root {
+  --bg:#f8f5ee;
+  --paper:#fffdf8;
+  --ink:#252923;
+  --muted:#72766d;
+  --gold:#946729;
+  --fill:#a67633;
+  --line:#e4dfd4;
+  --soft:#eee7db;
+  --green:#477563;
+  font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink);
+  background:var(--bg);
+  font-synthesis:none;
+}
+
+* {
+  box-sizing:border-box;
+}
+
+html,body {
+  margin:0;
+  min-width:0;
+}
+
+button,input,textarea {
+  font:inherit;
+  color:inherit;
+}
+
+button {
+  border:0;
+  background:none;
+  cursor:pointer;
+  min-height:44px;
+  overflow-wrap:anywhere;
+}
+
+button:disabled {
+  opacity:.55;
+  cursor:wait;
+}
+
+svg {
+  width:22px;
+  height:22px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.65;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  vertical-align:middle;
+  flex-shrink:0;
+}
+
+h1,h2,h3,p {
+  margin:0;
+}
+
+a {
+  color:var(--gold);
+}
+
+.hidden {
+  display:none!important;
+}
+
+.symbol-defs {
+  position:absolute;
+  width:0;
+  height:0;
+  overflow:hidden;
+  pointer-events:none;
+}
+
+.primary {
+  background:var(--fill);
+  color:#fff;
+  border-radius:10px;
+  min-height:48px;
+  padding:12px 18px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-size:15px;
+  line-height:1.5;
+}
+
+.quiet {
+  color:var(--muted);
+  font-size:13px;
+  padding:8px 10px;
+  line-height:1.6;
+}
+
+.icon-button {
+  width:44px;
+  min-width:44px;
+  height:44px;
+  display:grid;
+  place-items:center;
+}
+
+.caption {
+  font-size:12px;
+  line-height:1.7;
+  color:var(--muted);
+}
+
+.eyebrow,.plan-kicker {
+  font-size:12px;
+  letter-spacing:.08em;
+  color:var(--gold);
+  line-height:1.7;
+}
+
+.status-label {
+  color:var(--green);
+  font-size:12px;
+}
+
+.notice {
+  color:#944b30;
+  background:#faeee5;
+  border-left:3px solid #bb7957;
+  padding:12px 14px;
+  font-size:14px;
+  line-height:1.8;
+  overflow-wrap:anywhere;
+}
+
+.notice button {
+  color:inherit;
+  text-decoration:underline;
+}
+
+.notice:empty {
+  display:none;
+}
+
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible {
+  outline:2px solid var(--gold);
+  outline-offset:3px;
+}
+
+.failure {
+  color:#a34f35;
+}
+
+.native-only {
+  display:none;
+}
+
+.embedded .native-only {
+  display:flex;
+}
+
+.standalone-nav {
+  display:none;
+}

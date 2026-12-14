@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import importlib.util
+import gc
+import importlib
 import io
 import json
 import sys
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -32,23 +34,28 @@ from app.models.schemas import (
 )
 from app.services import creative_storage, image_validation
 
-# Load a private service instance so model substitutes cannot leak to other tests.
+# Keep model inference outside these service regression tests.
 vision_boundary = ModuleType("app.vision.remake_analyzer")
 vision_boundary.get_pose_remake_analyzer = Mock()
-service_spec = importlib.util.spec_from_file_location(
-    "_cammate_repair_test_service", Path(__file__).parents[1] / "app/services/community_service.py"
-)
-service = importlib.util.module_from_spec(service_spec)
 previous_vision_boundary = sys.modules.get(vision_boundary.__name__)
 sys.modules[vision_boundary.__name__] = vision_boundary
 try:
     with patch("app.vision.subject_fusion.HybridSceneDetector"):
-        service_spec.loader.exec_module(service)
+        from app.services import community_service as service
+        community_modules = [
+            importlib.import_module("app.services.community." + name)
+            for name in (
+                "common", "posts", "recommendations", "moderation", "remake", "media",
+                "composition", "job_policy", "job_store", "job_results",
+                "jobs", "worker", "resources", "generation_recovery",
+            )
+        ]
 finally:
     if previous_vision_boundary is None:
         sys.modules.pop(vision_boundary.__name__)
     else:
         sys.modules[vision_boundary.__name__] = previous_vision_boundary
+from app.services.community import job_policy, job_results, job_store, worker
 from app.api.routes import analyze as analyze_route
 from app.api.deps import require_user
 from app.services import analyze_service
@@ -67,6 +74,8 @@ class ServerRepairTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        # SQLite context managers commit/rollback; cyclic connections close on GC.
+        self.addCleanup(gc.collect)
         self.root = Path(self.temp.name)
         settings = replace(
             SETTINGS,
@@ -76,20 +85,22 @@ class ServerRepairTests(unittest.TestCase):
             creative_queue_backend="redis",
             creative_storage_provider="local",
         )
-        for module in (database, service, creative_storage):
+        for module in (database, creative_storage, *community_modules):
+            if not hasattr(module, "SETTINGS"):
+                continue
             replacement = patch.object(module, "SETTINGS", settings)
             replacement.start()
             self.addCleanup(replacement.stop)
         self.redis = Mock()
-        replacement = patch.object(service, "_REDIS_QUEUE", self.redis)
-        replacement.start()
-        self.addCleanup(replacement.stop)
         self.storage = creative_storage.CreativeObjectStorage()
-        replacement = patch.object(service, "_OBJECT_STORAGE", self.storage)
-        replacement.start()
-        self.addCleanup(replacement.stop)
+        for module in community_modules:
+            for name, value in (("_REDIS_QUEUE", self.redis), ("_OBJECT_STORAGE", self.storage)):
+                if hasattr(module, name):
+                    replacement = patch.object(module, name, value)
+                    replacement.start()
+                    self.addCleanup(replacement.stop)
         database.ensure_db()
-        with database.open_db() as conn:
+        with closing(database.open_db()) as conn, conn:
             for user_id in (1, 2):
                 conn.execute(
                     "INSERT INTO users(id, email, password_hash, password_salt, nickname, created_at) VALUES (?, ?, '', '', ?, ?)",
@@ -104,21 +115,21 @@ class ServerRepairTests(unittest.TestCase):
         self.request = CommunityComposeRequest(reference_post_id=1, person_image_base64=self.image)
 
     def update_job(self, job_id, **values):
-        with database.open_db() as conn:
+        with closing(database.open_db()) as conn, conn:
             conn.execute(
                 "UPDATE community_creative_jobs SET " + ", ".join(f"{key} = ?" for key in values) + " WHERE id = ?",
                 (*values.values(), job_id),
             )
 
     def row(self, job_id):
-        with database.open_db() as conn:
+        with closing(database.open_db()) as conn, conn:
             return conn.execute("SELECT * FROM community_creative_jobs WHERE id = ?", (job_id,)).fetchone()
 
     def job(self, owner=2):
         return service.create_compose_job(owner, self.request).job_id
 
     def success(self, job_id):
-        return service._mark_job_success(job_id, "request", "test", "test", "ready", self.image, self.image, [])
+        return job_results._mark_job_success(job_id, "request", "test", "test", "ready", self.image, self.image, [])
 
     def test_delete_preserves_other_owner_jobs_results_and_events(self):
         own_job, other_job = self.job(1), self.job(2)
@@ -128,7 +139,7 @@ class ServerRepairTests(unittest.TestCase):
         service.delete_post(1, 1)
         self.assertEqual(service.get_creative_job(2, other_job).composed_image_base64, result)
         self.assertIsNotNone(self.row(own_job))
-        with database.open_db() as conn:
+        with closing(database.open_db()) as conn, conn:
             post = conn.execute("SELECT * FROM community_posts WHERE id = 1").fetchone()
             self.assertEqual(post["moderation_status"], "deleted")
             self.assertIsNone(post["image_blob"])
@@ -145,12 +156,12 @@ class ServerRepairTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 403)
         job_id = self.job()
         service.delete_post(1, 1)
-        service._process_creative_job(job_id)
+        worker._process_creative_job(job_id)
         self.assertEqual(self.row(job_id)["status"], "failed")
         self.assertIn("deleted", self.row(job_id)["error_message"])
 
     def test_moderation_cannot_restore_or_hide_deleted_tombstone(self):
-        with database.open_db() as conn:
+        with closing(database.open_db()) as conn, conn:
             conn.execute("INSERT INTO community_post_reports(post_id, reporter_user_id, reason, created_at) VALUES (1, 2, 'test', 1)")
         service.delete_post(1, 1)
         for action in ("restore", "hide"):
@@ -172,18 +183,18 @@ class ServerRepairTests(unittest.TestCase):
             self.update_job(job_id, status="running")
             raise ConnectionError("lost acknowledgement")
         self.redis.enqueue_ready.side_effect = claimed_then_failed
-        self.assertFalse(service._enqueue_creative_job(job_id))
+        self.assertFalse(worker._enqueue_creative_job(job_id))
         self.assertEqual(self.row(job_id)["status"], "running")
 
     def test_auto_retry_and_recovery_share_enqueue_failure_state(self):
         job_id = self.job()
         self.update_job(job_id, status="running", max_retries=1)
         self.redis.enqueue_delayed.side_effect = ConnectionError("offline")
-        service._handle_job_failure(job_id, "timeout", True)
+        worker._handle_job_failure(job_id, "timeout", True)
         self.assertEqual((self.row(job_id)["status"], self.row(job_id)["error_code"]), ("failed", "queue_unavailable"))
         recovered = self.job()
         self.update_job(recovered, status="running", lease_expires_at=1, max_retries=1)
-        service._recover_stale_running_jobs()
+        worker._recover_stale_running_jobs()
         self.assertEqual(self.row(recovered)["error_code"], "queue_unavailable")
 
     def test_queued_recovery_reports_enqueue_failure(self):
@@ -205,13 +216,13 @@ class ServerRepairTests(unittest.TestCase):
                 else:
                     self.update_job(job_id, status="running")
                     service.cancel_creative_job(2, job_id)
-                    service._finalize_running_job_canceled(job_id)
+                    job_store._finalize_running_job_canceled(job_id)
                 self.assertEqual(json.loads(self.row(job_id)["request_payload"]), {})
 
     def test_cleanup_preserves_retry_window_and_unexpired_success(self):
         recent_failed, old_failed, recent_success, old_success, canceled = [self.job() for _ in range(5)]
         now = int(time.time())
-        old = now - service._CREATIVE_RESULT_TTL_SEC - 1
+        old = now - job_policy._CREATIVE_RESULT_TTL_SEC - 1
         self.update_job(recent_failed, status="failed", finished_at=now)
         self.update_job(old_failed, status="failed", finished_at=old)
         for job_id, finished in ((recent_success, now), (old_success, old)):
@@ -238,7 +249,7 @@ class ServerRepairTests(unittest.TestCase):
 
     def test_expired_retry_rejected_even_before_cleanup(self):
         job_id = self.job()
-        self.update_job(job_id, status="failed", finished_at=int(time.time()) - service._CREATIVE_RESULT_TTL_SEC)
+        self.update_job(job_id, status="failed", finished_at=int(time.time()) - job_policy._CREATIVE_RESULT_TTL_SEC)
         with self.assertRaises(HTTPException) as error:
             service.retry_creative_job(2, job_id)
         self.assertIn("重新选择图片", error.exception.detail)
@@ -257,8 +268,8 @@ class ServerRepairTests(unittest.TestCase):
                     finally:
                         await asyncio.sleep(0)
                         cleaned.append(self.row(job_id)["status"])
-                with patch.object(service, "_compose_core", generate), patch.object(service, "_CREATIVE_HEARTBEAT_SEC", 0.005), patch.object(service, "_CREATIVE_JOB_HARD_TIMEOUT_SEC", 0.02):
-                    service._process_creative_job(job_id)
+                with patch.object(worker, "_compose_core", generate), patch.object(worker, "_CREATIVE_HEARTBEAT_SEC", 0.005), patch.object(worker, "_CREATIVE_JOB_HARD_TIMEOUT_SEC", 0.25):
+                    worker._process_creative_job(job_id)
                 self.assertEqual(cleaned, ["running"])
                 self.assertEqual(self.row(job_id)["status"], "canceled" if action == "cancel" else "failed")
 
@@ -279,7 +290,7 @@ class ServerRepairTests(unittest.TestCase):
     def test_database_failure_cleans_generated_objects(self):
         job_id = self.job()
         self.update_job(job_id, status="running")
-        with patch.object(service, "open_db", side_effect=OSError("database unavailable")), self.assertRaises(OSError):
+        with patch.object(job_results, "open_db", side_effect=OSError("database unavailable")), self.assertRaises(OSError):
             self.success(job_id)
         self.assertEqual(self.row(job_id)["status"], "running")
         self.assertEqual(list((self.root / "results").rglob("*.png")), [])
@@ -301,7 +312,7 @@ class ServerRepairTests(unittest.TestCase):
             result = store(*args, **kwargs)
             service.cancel_creative_job(2, job_id)
             return result
-        with patch.object(self.storage, "store_image", side_effect=cancel_during_store), self.assertRaises(service._CreativeJobCanceledError):
+        with patch.object(self.storage, "store_image", side_effect=cancel_during_store), self.assertRaises(job_policy._CreativeJobCanceledError):
             self.success(job_id)
         self.assertNotEqual(self.row(job_id)["status"], "success")
         self.assertEqual(list((self.root / "results").rglob("*.png")), [])
@@ -318,9 +329,57 @@ class ServerRepairTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as error:
                 request()
             self.assertEqual(error.exception.status_code, 400)
-        with database.open_db() as conn:
+        with closing(database.open_db()) as conn, conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM community_creative_jobs").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT count(*) FROM community_posts").fetchone()[0], 1)
+
+
+    def test_post_comment_like_and_recommendation_flow(self):
+        published = service.publish_direct_post(2, CommunityDirectPublishRequest(
+            image_base64=self.image, caption="test post", place_tag="park", scene_type="portrait",
+        ))
+        self.assertEqual(service.get_post_or_404(published.id, 2).caption, "test post")
+        service.like_post(1, published.id)
+        service.like_post(1, published.id)
+        self.assertEqual(service.get_post_or_404(published.id, 1).like_count, 1)
+        comment = service.add_comment(1, published.id, "nice photo")
+        self.assertEqual(service.list_comments(1, published.id).items[0].id, comment.id)
+        with self.assertRaises(HTTPException) as error:
+            service.delete_comment(2, comment.id)
+        self.assertEqual(error.exception.status_code, 403)
+        service.delete_comment(1, comment.id)
+        service.unlike_post(1, published.id)
+        self.assertEqual(service.get_post_or_404(published.id, 1).comment_count, 0)
+        self.assertEqual(service.get_post_or_404(published.id, 1).like_count, 0)
+        recommended = service.recommendations(1, "park", "portrait", 8)
+        self.assertIn(published.id, [item.post.id for item in recommended.items])
+
+    def test_http_job_contract_and_ownership_after_module_split(self):
+        from app.api.routes.community import router
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[require_user] = lambda: SimpleNamespace(id=2)
+        with TestClient(app) as client:
+            response = client.post("/community/compose/jobs", json=self.request.model_dump())
+            self.assertEqual(response.status_code, 200)
+            created = response.json()
+            self.assertEqual(created["status"], "queued")
+            self.assertEqual(created["job_type"], "compose")
+            job_id = created["job_id"]
+            self.redis.enqueue_ready.assert_called_once()
+            self.assertEqual(client.get(f"/community/jobs/{job_id}").json()["job_id"], job_id)
+            app.dependency_overrides[require_user] = lambda: SimpleNamespace(id=1)
+            self.assertEqual(client.get(f"/community/jobs/{job_id}").status_code, 404)
+
+    def test_disabled_sync_endpoint_remains_disabled(self):
+        from app.api.routes.community import router
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[require_user] = lambda: SimpleNamespace(id=2)
+        with TestClient(app) as client:
+            response = client.post("/community/compose", json=self.request.model_dump())
+        self.assertEqual(response.status_code, 410)
+        self.redis.enqueue_ready.assert_not_called()
 
 
 class ImageAndStreamTests(unittest.TestCase):

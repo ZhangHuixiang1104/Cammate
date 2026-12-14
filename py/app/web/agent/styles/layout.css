@@ -1,0 +1,421 @@
+html {
+  height:100%;
+}
+
+body {
+  min-height:100%;
+  display:flex;
+  flex-direction:column;
+}
+
+.signed-in {
+  height:var(--viewport-height,100dvh);
+  min-height:0;
+  overflow:hidden;
+}
+
+.topbar {
+  display:flex;
+  align-items:center;
+  gap:22px;
+  min-height:64px;
+  padding:8px 28px;
+  border-bottom:1px solid var(--line);
+  flex:0 0 auto;
+}
+
+.brand {
+  font-size:24px;
+  font-weight:550;
+  display:flex;
+  align-items:center;
+  gap:9px;
+  letter-spacing:-.6px;
+}
+
+.brand-mark {
+  color:var(--gold);
+}
+
+.topbar nav {
+  display:flex;
+  gap:10px;
+  margin-left:20px;
+}
+
+.topbar nav button {
+  font-size:14px;
+  color:var(--muted);
+  padding:8px 14px;
+}
+
+.topbar nav button.active {
+  color:var(--gold);
+  box-shadow:inset 0 -2px var(--gold);
+}
+
+.right {
+  margin-left:auto;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+.page-error {
+  flex:0 0 auto;
+  width:min(900px,100%);
+  margin:auto;
+  padding:0 20px;
+  max-height:150px;
+  overflow:auto;
+}
+
+.page-error .notice {
+  margin:10px 0;
+}
+
+.page-error:has(.notice.hidden):has(#reconnect.hidden) {
+  display:none;
+}
+
+.app {
+  width:100%;
+  max-width:1500px;
+  margin:0 auto;
+  flex:1;
+  min-height:0;
+}
+
+.layout {
+  display:grid;
+  grid-template-columns:220px minmax(0,1fr) 220px;
+  height:100%;
+  min-height:0;
+}
+
+.layout>aside {
+  padding:24px 20px;
+  border-right:1px solid var(--line);
+  overflow:auto;
+}
+
+.new {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  width:100%;
+  font-size:14px;
+  text-align:left;
+  padding:10px 0;
+  color:var(--gold);
+  margin-bottom:20px;
+}
+
+.note {
+  font-size:13px;
+  line-height:1.9;
+  color:var(--muted);
+  margin-top:24px;
+}
+
+.workspace {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  min-width:0;
+}
+
+.workspace-content {
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  padding:26px 28px 20px;
+  scroll-padding:20px;
+}
+
+.workspace-content>section {
+  max-width:760px;
+  margin:auto;
+}
+
+.section-head {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
+}
+
+.section-head h1 {
+  font-size:22px;
+  line-height:1.5;
+  font-weight:600;
+  flex:1;
+  min-width:100px;
+}
+
+.section-head small {
+  font-size:12px;
+  color:var(--muted);
+  overflow-wrap:anywhere;
+  max-width:100%;
+}
+
+.section-head .native-only {
+  margin-left:auto;
+  flex-shrink:0;
+}
+
+.conversation-title {
+  font-size:14px;
+  line-height:1.8;
+  color:var(--muted);
+  overflow-wrap:anywhere;
+  margin:0 0 18px;
+}
+
+.context-pane {
+  padding:28px 22px;
+  border-left:1px solid var(--line);
+  overflow:auto;
+}
+
+.context-pane h2 {
+  font-size:17px;
+  line-height:1.7;
+  margin:12px 0 24px;
+}
+
+.fact {
+  margin:20px 0;
+}
+
+.fact small {
+  font-size:12px;
+  color:var(--gold);
+}
+
+.fact p,.hint p {
+  font-size:13px;
+  line-height:1.9;
+  color:var(--muted);
+  margin-top:8px;
+}
+
+.hint {
+  border-top:1px solid var(--line);
+  padding-top:20px;
+  margin-top:28px;
+}
+
+.hint svg {
+  color:var(--gold);
+}
+
+.auth-card {
+  width:min(430px,calc(100% - 40px));
+  margin:40px auto;
+  padding:18px 0;
+}
+
+.auth-card h1 {
+  font-size:28px;
+  line-height:1.5;
+  margin:12px 0;
+}
+
+.auth-card p {
+  font-size:14px;
+  line-height:1.9;
+  color:var(--muted);
+}
+
+.auth-card label {
+  font-size:14px;
+  display:block;
+  margin:20px 0 8px;
+}
+
+.auth-card input {
+  width:100%;
+  padding:13px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--paper);
+  min-height:48px;
+}
+
+.auth-card .primary,.auth-card .quiet {
+  margin-top:16px;
+  width:100%;
+}
+
+.boot {
+  padding:40px;
+  text-align:center;
+  color:var(--muted);
+}
+
+.jump-latest {
+  flex:0 0 auto;
+  color:var(--gold);
+  font-size:13px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+}
+
+.mobile-history {
+  display:none;
+}
+
+.embedded .topbar,.embedded .standalone-nav,.embedded .context-pane {
+  display:none;
+}
+
+.embedded .layout {
+  grid-template-columns:220px minmax(0,1fr);
+}
+
+.embedded #auth {
+  display:none;
+}
+
+@media(max-width:1100px) {
+  .layout {
+    grid-template-columns:200px minmax(0,1fr);
+  }
+
+  .context-pane {
+    display:none;
+  }
+
+  .topbar {
+    padding-left:20px;
+    padding-right:20px;
+  }
+
+  .topbar .status-label {
+    display:none;
+  }
+
+}
+
+@media(max-width:700px) {
+  .topbar {
+    min-height:58px;
+    padding:5px 14px;
+    gap:8px;
+  }
+
+  .brand {
+    font-size:21px;
+  }
+
+  .topbar nav {
+    display:none;
+  }
+
+  .right {
+    gap:3px;
+  }
+
+  .mobile-history {
+    display:grid;
+  }
+
+  .layout,.embedded .layout {
+    display:block;
+    position:relative;
+  }
+
+  .workspace {
+    height:100%;
+  }
+
+  .workspace-content {
+    padding:16px 18px 20px;
+  }
+
+  .section-head h1 {
+    font-size:20px;
+  }
+
+  .section-head small {
+    font-size:12px;
+  }
+
+  .section-head .native-only .icon-button {
+    width:40px;
+    min-width:40px;
+  }
+
+  .conversation-title {
+    font-size:13px;
+  }
+
+  .layout>aside {
+    display:none;
+    position:absolute;
+    top:0;
+    bottom:0;
+    left:0;
+    z-index:10;
+    width:min(300px,calc(100% - 36px));
+    background:var(--bg);
+    box-shadow:15px 0 40px #1e2a3525;
+  }
+
+  .layout>aside.open {
+    display:block;
+  }
+
+  .signed-in .standalone-nav {
+    display:flex;
+    flex:0 0 auto;
+    border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom);
+    background:var(--bg);
+  }
+
+  .standalone-nav button {
+    width:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    font-size:12px;
+    min-height:52px;
+  }
+
+  .standalone-nav .active {
+    color:var(--gold);
+  }
+
+  .embedded .standalone-nav {
+    display:none;
+  }
+
+  .auth-card {
+    margin-top:24px;
+  }
+
+  .page-error {
+    padding:0 16px;
+    max-height:130px;
+  }
+
+}
+
+/* Native header owns the title; keep history/new conversation controls. */
+.embedded .section-head h1,.embedded #run-status {display:none}
+.embedded .section-head {justify-content:flex-end;margin-bottom:4px}
+.embedded .conversation-title {font-size:12px;margin-bottom:10px}
+
+/* One reading column; decorative explanations no longer compete with the conversation. */
+.layout{grid-template-columns:210px minmax(0,1fr)}.context-pane{display:none}.plan-kicker{display:none}
+.empty{padding:24px 0 28px;text-align:left;background:none;border:0}.empty h2{font-size:26px;line-height:1.4}
+.empty p{font-size:14px;color:var(--muted);margin-top:12px}.conversation-title{display:none}
+.workspace-content{padding-top:18px}.section-head small{display:none}.chips{justify-content:flex-start}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}

@@ -1,0 +1,124 @@
+.composer {
+  position:static;
+  flex:0 0 auto;
+  width:100%;
+  margin:0;
+  padding:10px 28px max(12px,env(safe-area-inset-bottom));
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  max-height:45%;
+  overflow-y:auto;
+}
+
+.composer-box {
+  border:1px solid #d5c7ae;
+  border-radius:12px;
+  padding:10px 12px;
+  background:var(--paper);
+}
+
+.composer textarea {
+  display:block;
+  width:100%;
+  resize:none;
+  border:0;
+  background:transparent;
+  font-size:15px;
+  line-height:1.7;
+  min-height:42px;
+  max-height:130px;
+  padding:0;
+  outline-offset:3px;
+}
+
+.compose-actions {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:4px;
+}
+
+.compose-actions small {
+  font-size:12px;
+  color:var(--muted);
+  flex:1;
+}
+
+.compose-actions>.primary {
+  min-height:40px;
+  width:40px;
+  min-width:40px;
+  padding:0;
+  border-radius:8px;
+}
+
+.compose-actions>.primary svg {
+  width:20px;
+}
+
+.compose-actions .quiet {
+  font-size:12px;
+  padding:4px;
+}
+
+.preferences {
+  font-size:12px;
+  color:var(--muted);
+  line-height:1.8;
+}
+
+.preferences summary {
+  cursor:pointer;
+  min-height:28px;
+  padding-top:4px;
+}
+
+.preferences input {
+  width:100%;
+  margin-top:7px;
+  min-height:40px;
+  padding:8px;
+  border:1px solid var(--line);
+  background:var(--bg);
+  border-radius:6px;
+  font-size:14px;
+}
+
+.composer>.caption {
+  text-align:center;
+  margin-top:8px;
+  font-size:11px;
+}
+
+@media(max-width:700px) {
+  .composer {
+    padding:9px 16px max(10px,env(safe-area-inset-bottom));
+  }
+
+  .composer>.caption {
+    display:none;
+  }
+
+  .composer-box {
+    padding:9px 10px;
+  }
+
+  .compose-actions small {
+    font-size:11px;
+  }
+
+  .composer textarea {
+    font-size:16px;
+  }
+
+  .embedded .composer {
+    padding-bottom:10px;
+  }
+
+}
+
+@media(max-width:700px){.composer{max-height:38%}.composer textarea{min-height:28px;line-height:1.5}.preferences summary{min-height:24px;padding-top:0}.composer-box{border-radius:18px;padding:9px 12px}.compose-actions{margin-top:0}}
+
+.composer .photo-context{padding:0 0 9px;margin:0 0 8px}.composer .photo-context img{width:42px;height:48px;object-fit:contain}
+.composer .photo-context p{font-size:11px}.composer .photo-context h2{font-size:12px}.composer .preferences{display:none}
+.composer textarea{line-height:1.6}.composer-box{border-color:var(--line);box-shadow:0 3px 16px rgba(40,35,25,.03)}

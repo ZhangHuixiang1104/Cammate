@@ -19,6 +19,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 class AuthApiClient(
+    private val avatarDirectory: java.io.File? = null,
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
@@ -71,7 +72,7 @@ class AuthApiClient(
                 throw IOException(parseHttpError(json, raw, response.code, responseRequestId))
             }
             val obj = json.parseToJsonElement(raw).jsonObject
-            parseUser(obj)
+            cacheAvatar(parseUser(obj), serverUrl, bearerToken)
         }
     }
 
@@ -93,6 +94,62 @@ class AuthApiClient(
         }
     }
 
+    suspend fun updateProfile(serverUrl: String, token: String, nickname: String?, bio: String?): AuthUser = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            nickname?.let { put("nickname", JsonPrimitive(it)) }
+            bio?.let { put("bio", JsonPrimitive(it)) }
+        }
+        profileWrite(serverUrl, token, "/auth/me", "PATCH", body.toString())
+    }
+
+    suspend fun updateAvatar(serverUrl: String, token: String, image: String?): AuthUser = withContext(Dispatchers.IO) {
+        val body = buildJsonObject { image?.let { put("image_base64", JsonPrimitive(it)) } }
+        profileWrite(serverUrl, token, "/auth/me/avatar", if (image == null) "DELETE" else "POST", body.toString())
+    }
+
+    private fun profileWrite(server: String, token: String, path: String, method: String, payload: String): AuthUser {
+        val request = Request.Builder().url(server.trimEnd('/') + path)
+            .header("Authorization", "Bearer $token")
+            .method(method, payload.toRequestBody(requestMediaType)).build()
+        return httpClient.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException(parseHttpError(json, raw, response.code, "profile"))
+            cacheAvatar(parseUser(json.parseToJsonElement(raw).jsonObject), server, token)
+        }
+    }
+
+    private fun cacheAvatar(user: AuthUser, server: String, token: String): AuthUser {
+        val relative = user.avatarUri ?: return user
+        val directory = avatarDirectory ?: return user.copy(avatarUri = null)
+        return runCatching {
+            val base = java.net.URI(server)
+            val target = base.resolve(relative)
+            require(target.scheme == base.scheme && target.host == base.host && target.port == base.port)
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest((server + user.id + relative).toByteArray()).joinToString("") { "%02x".format(it) }
+            directory.mkdirs()
+            val file = java.io.File(directory, "$digest.webp")
+            if (!file.exists()) {
+                val request = Request.Builder().url(target.toString()).header("Authorization", "Bearer $token").build()
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("avatar unavailable")
+                    val input = response.body?.byteStream() ?: throw IOException("empty avatar")
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer); if (n < 0) break
+                        if (output.size() + n > 2 * 1024 * 1024) throw IOException("avatar exceeds limit")
+                        output.write(buffer, 0, n)
+                    }
+                    val temporary = java.io.File.createTempFile("avatar", ".tmp", directory)
+                    try { temporary.writeBytes(output.toByteArray()); if (!temporary.renameTo(file)) throw IOException("avatar cache failed") }
+                    finally { temporary.delete() }
+                }
+            }
+            user.copy(avatarUri = file.toURI().toString())
+        }.getOrElse { user.copy(avatarUri = null) }
+    }
+
     private fun requestAuth(url: String, payload: String): AuthResult {
         val requestId = newRequestId("auth")
         val request = Request.Builder()
@@ -112,7 +169,7 @@ class AuthApiClient(
             val token = obj["bearer_token"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val expiresIn = obj["expires_in_sec"]?.jsonPrimitive?.intOrNull ?: 0
             if (token.isBlank()) throw IOException("登录凭证为空")
-            AuthResult(user = user, bearerToken = token, expiresInSec = expiresIn)
+            AuthResult(user = cacheAvatar(user, url.substringBeforeLast("/auth/"), token), bearerToken = token, expiresInSec = expiresIn)
         }
     }
 
@@ -125,6 +182,8 @@ class AuthApiClient(
             id = id,
             email = email,
             nickname = nickname.ifBlank { email.substringBefore("@") },
+            bio = obj["bio"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            avatarUri = obj["avatar_url"]?.jsonPrimitive?.contentOrNull,
         )
     }
 }

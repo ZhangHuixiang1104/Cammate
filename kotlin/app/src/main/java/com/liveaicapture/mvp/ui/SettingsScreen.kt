@@ -83,7 +83,7 @@ fun SettingsScreen(
         }
     }
 
-    LaunchedEffect(authState.authenticated, communityState.feed.size, communityState.loadingFeed) {
+    LaunchedEffect(authState.authenticated) {
         if (
             authState.authenticated &&
             communityState.feed.isEmpty() &&
@@ -133,104 +133,14 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 22.dp, end = 22.dp, top = 34.dp, bottom = 12.dp),
+                        .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
-                    Text(
-                        text = "我的",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
+                    com.liveaicapture.mvp.ui.features.profile.ProfileHeader(
+                        nickname=nickname,bio=bio,postCount=postCount,likedCount=likedCount,commentCount=commentCount,
+                        onEdit=openEditProfile,onLikes=openLikedPosts,
+                        avatar={ProfileAvatar(nickname,avatarUri,72.dp)},
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ProfileAvatar(
-                            nickname = nickname,
-                            avatarUri = avatarUri,
-                            size = 112.dp,
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = nickname,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = bio,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ProfileStatItem(
-                            modifier = Modifier.weight(1f),
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.FavoriteBorder,
-                                    contentDescription = "点赞",
-                                )
-                            },
-                            value = likedCount.toString(),
-                            label = "点赞",
-                            onClick = openLikedPosts,
-                        )
-                        ProfileStatItem(
-                            modifier = Modifier.weight(1f),
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.ChatBubbleOutline,
-                                    contentDescription = "评论",
-                                )
-                            },
-                            value = commentCount.toString(),
-                            label = "评论",
-                        )
-                        ProfileStatItem(
-                            modifier = Modifier.weight(1f),
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Article,
-                                    contentDescription = "帖子",
-                                )
-                            },
-                            value = postCount.toString(),
-                            label = "帖子",
-                        )
-                        Button(
-                            onClick = openEditProfile,
-                            modifier = Modifier.weight(1.35f),
-                            shape = RoundedCornerShape(18.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = "编辑资料",
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "编辑资料",
-                                modifier = Modifier.padding(start = 6.dp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip,
-                            )
-                        }
-                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -304,7 +214,7 @@ fun SettingsScreen(
             onClick = { showPublishSheet = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 22.dp, bottom = 96.dp),
+                .padding(end = 22.dp, bottom = 20.dp),
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.primary,
         ) {
@@ -391,56 +301,7 @@ private fun ProfileAvatar(
                     .build(),
                 contentDescription = "用户头像",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProfileStatItem(
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-    value: String,
-    label: String,
-    onClick: (() -> Unit)? = null,
-) {
-    Surface(
-        modifier = modifier.then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-        ),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-        tonalElevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(14.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                icon()
-            }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                contentScale = ContentScale.Fit,
             )
         }
     }
@@ -517,7 +378,7 @@ private fun ProfilePostTile(
             model = request,
             contentDescription = "profile-post-${post.id}",
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
         )
         Box(
             modifier = Modifier

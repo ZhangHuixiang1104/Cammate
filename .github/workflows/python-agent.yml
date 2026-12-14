@@ -1,0 +1,21 @@
+name: Python backend and Agent
+on: [push, pull_request]
+jobs:
+  offline-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: py/requirements.txt
+      - run: pip install -r py/requirements.txt
+      - run: python -m unittest discover -s py/tests -p 'test_*.py' -v
+        env:
+          PYTHONPATH: py
+          APP_ENV: production
+          CREATIVE_EMBEDDED_WORKER: 'false'
+          COMMUNITY_SEED_ENABLED: 'false'
+          PHOTO_AGENT_RAG_BACKEND: lexical
+          PHOTO_AGENT_TOOL_TRANSPORT: local

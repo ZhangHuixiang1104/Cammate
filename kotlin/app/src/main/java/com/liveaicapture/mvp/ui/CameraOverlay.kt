@@ -21,7 +21,7 @@ import kotlin.math.sin
 
 @Composable
 fun CameraOverlay(state: OverlayState, rollDegrees: Float) {
-    val animSpec = tween<Float>(durationMillis = 420, easing = FastOutSlowInEasing)
+    val animSpec = tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
     val targetX by animateFloatAsState(state.targetPointNorm?.x ?: -1f, animationSpec = animSpec, label = "targetX")
     val targetY by animateFloatAsState(state.targetPointNorm?.y ?: -1f, animationSpec = animSpec, label = "targetY")
     val subjectX by animateFloatAsState(state.subjectCenterNorm?.x ?: -1f, animationSpec = animSpec, label = "subjectX")

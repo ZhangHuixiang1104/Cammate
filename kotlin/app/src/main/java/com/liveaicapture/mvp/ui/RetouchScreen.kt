@@ -153,7 +153,7 @@ private fun CompactPageHeader(
 private fun RetouchPreviewCard(
     state: RetouchUiState,
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()

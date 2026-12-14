@@ -14,6 +14,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.community import router as community_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.health import router as health_router
+from app.api.routes.photo_agent import router as photo_agent_router
 from app.api.routes.retouch import router as retouch_router
 from app.api.routes.scene import router as scene_router
 from app.core.database import ensure_db
@@ -22,6 +23,8 @@ from app.core.logging import setup_logging
 from app.services import community_service
 from providers.factory import close_provider
 from scene_detector import describe_scene_runtime
+from app.services.photo_agent.runtime import AgentRuntime
+
 setup_logging()
 logger = logging.getLogger("app.api")
 
@@ -37,6 +40,12 @@ def create_app() -> FastAPI:
     app.include_router(retouch_router)
     app.include_router(feedback_router)
     app.include_router(community_router)
+    app.include_router(photo_agent_router)
+    from app.api.routes.references import router as references_router
+    from app.api.routes.creation_actions import router as creation_actions_router
+
+    app.include_router(references_router)
+    app.include_router(creation_actions_router)
 
     @app.middleware("http")
     async def request_log_middleware(request: Request, call_next) -> Response:
@@ -76,13 +85,23 @@ def create_app() -> FastAPI:
 
     @app.on_event("shutdown")
     async def close_runtime_resources() -> None:
+        await app.state.reference_runtime.stop()
+        await app.state.agent_runtime.stop()
         await close_provider()
 
     @app.on_event("startup")
     async def startup_runtime_resources() -> None:
+        app.state.agent_runtime = AgentRuntime()
+        await app.state.agent_runtime.start()
         community_service.bootstrap_creative_runtime()
+        from app.services.reference_library.runtime import ReferenceRuntime
 
-    has_ark_key = bool(os.getenv("ARK_API_KEY", "").strip() or os.getenv("EXTERNAL_VISION_API_KEY", "").strip())
+        app.state.reference_runtime = ReferenceRuntime()
+        await app.state.reference_runtime.start()
+
+    has_ark_key = bool(
+        os.getenv("ARK_API_KEY", "").strip() or os.getenv("EXTERNAL_VISION_API_KEY", "").strip()
+    )
     logger.info(
         "startup.config AI_PROVIDER=%s ARK_API_KEY_present=%s ARK_MODEL=%s ARK_API_URL=%s ARK_CHAT_API_URL=%s ARK_REASONING_EFFORT=%s ARK_TRUST_ENV=%s ARK_MAX_OUTPUT_TOKENS=%s EXTERNAL_TIMEOUT_SEC=%s APP_LOG_LEVEL=%s APP_LOG_DIR=%s ENV_FILES=%s",
         os.getenv("AI_PROVIDER", "external"),
@@ -104,7 +123,9 @@ def create_app() -> FastAPI:
         os.getenv("APP_DB_PATH", "<project>/demo_app_data.db"),
         os.getenv("COMMUNITY_UPLOAD_DIR", "<project>/uploads/community"),
         os.getenv("COMMUNITY_DEMO_ASSET_DIR", "<project>/demo_assets/community_seed"),
-        os.getenv("COMMUNITY_SEED_MANIFEST_PATH", "<project>/demo_assets/community_seed/manifest.json"),
+        os.getenv(
+            "COMMUNITY_SEED_MANIFEST_PATH", "<project>/demo_assets/community_seed/manifest.json"
+        ),
         os.getenv("COMMUNITY_CREATIVE_RESULT_DIR", "<project>/creative_results"),
         os.getenv("COMMUNITY_UPLOAD_MAX_SIDE", "1920"),
         os.getenv("COMMUNITY_RECOMMEND_LIMIT_DEFAULT", "12"),

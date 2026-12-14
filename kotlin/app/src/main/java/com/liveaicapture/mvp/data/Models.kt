@@ -84,6 +84,8 @@ data class OverlayState(
     val sourceMirrored: Boolean = false,
 )
 
+data class ShootingReference(val id:Int,val versionId:Int,val planIndex:Int,val title:String,val goal:String,val previewPath:String)
+
 data class CameraUiState(
     val aiEnabled: Boolean = true,
     val settings: AppSettings = AppSettings(),
@@ -103,6 +105,21 @@ data class CameraUiState(
     val frameStable: Boolean = false,
     val stabilityScore: Float = 0f,
     val analyzingTips: Boolean = false,
+    val autoGuidanceEnabled: Boolean = false,
+    val shootingGoal: String = "",
+    val shootingReference: ShootingReference? = null,
+    val guidanceState: String = "idle",
+    val guidanceObservation: String = "",
+    val guidanceOptional: String = "",
+    val guidanceFocus: String = "overall",
+    val guidanceIssueKey: String = "",
+    val guidanceSameIssue: Boolean = false,
+    val guidanceChecks: Map<String, String> = emptyMap(),
+    val guidanceAction: String = "none",
+    val guidanceProgress: String = "",
+    val guidanceStale: Boolean = false,
+    val guidanceRepeated: Boolean = false,
+    val guidanceNeedsRecheck: Boolean = true,
     val moveHintText: String = "",
     val remakeTemplatePostId: Int? = null,
     val remakeTemplateSceneType: String = "",
@@ -198,6 +215,8 @@ data class CommunityPostItem(
     val styleTemplatePostId: Int?,
     val relayParentSummary: CommunityRelayParentItem?,
     val createdAt: Long,
+    val imageWidth: Int? = null,
+    val imageHeight: Int? = null,
 )
 
 data class CommunityRelayParentItem(
@@ -275,6 +294,8 @@ data class CommunityUiState(
     val publishStyleTemplatePostId: Int? = null,
     val publishSuccessPostId: Int? = null,
     val referencePostId: Int? = null,
+    val referenceImageUri: String? = null,
+    val composeCreativePrompt: String = "",
     val personImageUri: String? = null,
     val cocreatePersonAUri: String? = null,
     val cocreatePersonBUri: String? = null,
@@ -295,6 +316,7 @@ data class CommunityUiState(
     val composeCancelReason: String = "",
     val composeImplementationStatus: String = "ready",
     val composePlaceholderNotes: List<String> = emptyList(),
+    val composeErrorCode: String = "",
     val composeErrorMessage: String = "",
     val composeRequestId: String = "",
     val cocreatePreviewBase64: String? = null,
@@ -312,6 +334,7 @@ data class CommunityUiState(
     val cocreateCancelReason: String = "",
     val cocreateImplementationStatus: String = "ready",
     val cocreatePlaceholderNotes: List<String> = emptyList(),
+    val cocreateErrorCode: String = "",
     val cocreateErrorMessage: String = "",
     val cocreateRequestId: String = "",
     val remakeGuide: CommunityRemakeGuide? = null,
@@ -321,6 +344,14 @@ data class CommunityUiState(
 )
 
 sealed interface AnalyzeEvent {
+    data class Guidance(
+        val state: String, val observation: String, val actionType: String,
+        val needsVisualRecheck: Boolean = true,
+        val focus: String = "overall",
+        val issueKey: String = "",
+        val optionalInstruction: String = "",
+        val checks: Map<String, String> = emptyMap(),
+    ) : AnalyzeEvent
     data class Scene(
         val scene: SceneType,
         val mode: CaptureMode,

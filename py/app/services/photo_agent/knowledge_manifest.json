@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "documents": [
+    {
+      "id": "photography-guide",
+      "path": "photography_guide.md",
+      "title": "Cammate摄影创作指南",
+      "sections": {
+        "室内人像与补光": "photo-guide-1",
+        "夜景与稳定": "photo-guide-2",
+        "构图与主体布局": "photo-guide-3",
+        "食物摄影": "photo-guide-4",
+        "人物参考图融合边界": "photo-guide-5",
+        "隐私与肖像授权": "photo-guide-6",
+        "手机人像的透视与拍摄距离": "photo-guide-7",
+        "逆光人像与亮背景": "photo-guide-8",
+        "室内窗边人像的机位": "photo-guide-9",
+        "海边人像与地平线": "photo-guide-10",
+        "街头人像的背景与动作": "photo-guide-11",
+        "夜景人像与运动模糊": "photo-guide-12",
+        "合影与多人站位": "photo-guide-13",
+        "食物摄影的角度与颜色": "photo-guide-14",
+        "宠物与儿童的低机位": "photo-guide-15",
+        "风景照片的层次与水平": "photo-guide-16",
+        "构图边缘与头顶留白": "photo-guide-17",
+        "曝光与高光细节": "photo-guide-18",
+        "白平衡与色彩风格": "photo-guide-19",
+        "手机变焦与画质取舍": "photo-guide-20",
+        "动作引导与自然表情": "photo-guide-21",
+        "拍摄安排与光线窗口": "photo-guide-22",
+        "下雨与阴天的拍摄备选": "photo-guide-23",
+        "参考图的选择与迁移": "photo-guide-24",
+        "摄影建议与图片生成的区别": "photo-guide-25",
+        "上传照片的观察边界": "photo-guide-26",
+        "复拍对比与渐进调整": "photo-guide-27",
+        "低预算拍摄准备清单": "photo-guide-28",
+        "画幅比例与裁切判断": "photo-guide-29",
+        "常见咨询的简短回答方式": "photo-guide-30"
+      }
+    },
+    {
+      "id": "photography-devices",
+      "path": "knowledge_docs/photography_devices.md",
+      "title": "摄影设备与参数边界",
+      "sections": {
+        "快门与主体运动": "devices-shutter",
+        "感光度与噪声取舍": "devices-iso",
+        "光圈与设备能力": "devices-aperture",
+        "自动模式与参数建议": "devices-auto",
+        "文件格式与后期余量": "devices-formats"
+      }
+    },
+    {
+      "id": "cammate-workflow",
+      "path": "knowledge_docs/cammate_workflow.md",
+      "title": "Cammate咨询与创作使用边界",
+      "sections": {
+        "文字咨询与照片观察": "workflow-consultation",
+        "方案确认与创作提交": "workflow-confirmation",
+        "取消任务的实际边界": "workflow-cancellation",
+        "云端生成结果待核查": "workflow-unknown-result",
+        "私有输入与作品访问": "workflow-private-media"
+      }
+    }
+  ]
+}

@@ -4,6 +4,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.liveaicapture.mvp.data.SceneType
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -20,7 +23,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 class SceneApiClient(
-    private val httpClient: OkHttpClient = OkHttpClient.Builder().build(),
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(1500, TimeUnit.MILLISECONDS).readTimeout(2200, TimeUnit.MILLISECONDS)
+        .callTimeout(2500, TimeUnit.MILLISECONDS).build(),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val requestMediaType = "application/json; charset=utf-8".toMediaType()
@@ -55,7 +60,9 @@ class SceneApiClient(
             .post(payload.toRequestBody(requestMediaType))
             .build()
 
-        httpClient.newCall(request).execute().use { response ->
+        val call=httpClient.newCall(request)
+        val cancelHook=coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
+        try { call.execute().use { response ->
             val responseRequestId = response.header("x-request-id").orEmpty().ifBlank { requestId }
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
@@ -74,7 +81,7 @@ class SceneApiClient(
                 center = center,
                 bbox = bbox,
             )
-        }
+        } } finally { cancelHook?.dispose() }
     }
 
     private fun parseNormPoint(element: kotlinx.serialization.json.JsonElement?): Offset? {

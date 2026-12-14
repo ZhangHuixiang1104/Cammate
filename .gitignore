@@ -144,6 +144,9 @@ py/.env.local
 .venv
 /runs/
 /.idea/
+/.venv-agent/
+/agent_data.db*
+/py/agent_data.db*
 env/
 venv/
 ENV/
@@ -217,3 +220,21 @@ Pictures/
 .gradle/
 .gradle-local/
 .gradle-verify-2/
+
+# Public source releases must exclude local state and deployment credentials.
+.env.*
+!.env.example
+!**/.env.example
+!**/.env.agent.example
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+*.jks
+*.keystore
+*.apk
+local.properties
+/deploy/cloudtrial-mobile/

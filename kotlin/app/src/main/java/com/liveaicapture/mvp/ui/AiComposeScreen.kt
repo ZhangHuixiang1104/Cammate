@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -37,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,10 +63,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
+import com.liveaicapture.mvp.ui.components.PostPhoto as AsyncImage
 import coil.request.ImageRequest
 import com.liveaicapture.mvp.data.CommunityPostItem
 import okhttp3.Headers
+import com.liveaicapture.mvp.ui.support.postPreviewUrl
+import com.liveaicapture.mvp.ui.support.scopedImageKey
 
 @Composable
 fun AiComposeScreen(
@@ -75,18 +79,16 @@ fun AiComposeScreen(
     val context = LocalContext.current
     val authState by viewModel.authUiState.collectAsStateWithLifecycle()
     val state by viewModel.communityUiState.collectAsStateWithLifecycle()
-    var localSceneUri by rememberSaveable { mutableStateOf<String?>(null) }
 
     val personPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
-        viewModel.updateCommunityPersonImageUri(uri?.toString())
+        uri?.toString()?.let(viewModel::updateCommunityPersonImageUri)
     }
     val scenePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
-        localSceneUri = uri?.toString()
-        viewModel.selectCommunityReferencePost(null)
+        uri?.toString()?.let(viewModel::updateCommunityReferenceImageUri)
     }
 
     LaunchedEffect(authState.authenticated) {
@@ -130,7 +132,7 @@ fun AiComposeScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 90.dp),
             ) {
                 ComposeHeader(
                     onBackToCapture = onBackToCapture,
@@ -158,7 +160,7 @@ fun AiComposeScreen(
                         )
                         ComposeImageSlot(
                             modifier = Modifier.weight(1f),
-                            imageModel = selectedCommunityPost?.imageUrl ?: localSceneUri,
+                            imageModel = selectedCommunityPost?.imageUrl ?: state.referenceImageUri,
                             authHeader = if (selectedCommunityPost != null) state.authHeader else "",
                             placeholder = "场景图片",
                         )
@@ -198,10 +200,16 @@ fun AiComposeScreen(
                         }
                     }
 
+                    Text("人物和场景原图直接交给云端融合，不进行本地抠图或拼贴。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(value = state.composeCreativePrompt,
+                        onValueChange = viewModel::updateComposeCreativePrompt,
+                        label = { Text("希望怎么拍（选填）") },
+                        placeholder = { Text("例如：人物放在右侧，保留半身，自然日光") },
+                        modifier = Modifier.fillMaxWidth(), maxLines = 3)
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 28.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
@@ -215,18 +223,19 @@ fun AiComposeScreen(
                             authHeader = state.authHeader,
                             selectedPostId = state.referencePostId,
                             onSelect = { postId ->
-                                localSceneUri = null
                                 viewModel.selectCommunityReferencePost(postId)
                             },
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(12.dp))
             }
 
             Button(
                 onClick = { viewModel.composeCommunityImage() },
+                enabled = !isGenerating && !state.personImageUri.isNullOrBlank() &&
+                    (state.referencePostId != null || !state.referenceImageUri.isNullOrBlank()),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(0.76f)
@@ -238,7 +247,7 @@ fun AiComposeScreen(
                 ),
             ) {
                 SingleLineButtonText(
-                    text = "开始生成",
+                    text = if (isGenerating) "云端生成中" else "云端生成",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -253,8 +262,8 @@ fun AiComposeScreen(
             isGenerating = isGenerating,
             errorMessage = state.composeErrorMessage.takeIf { it.isNotBlank() },
             isPlaceholder = state.composeImplementationStatus == "placeholder",
-            retryLabel = if (state.composeJobStatus == "failed") "重试生成" else "继续查询",
-            onRetry = if (state.composeJobId == null) null else when (state.composeJobStatus) {
+            retryLabel = if (com.liveaicapture.mvp.ui.features.creativeInputMustChange(state.composeErrorCode)) "调整图片后再生成" else if (state.composeJobStatus == "failed") "重试生成" else "继续查询",
+            onRetry = if (state.composeJobId == null || com.liveaicapture.mvp.ui.features.creativeInputMustChange(state.composeErrorCode)) null else when (state.composeJobStatus) {
                 "queued", "running" -> viewModel::resumeCreativeJobs
                 "failed" -> viewModel::retryComposeJob
                 else -> null
@@ -510,7 +519,9 @@ private fun RecommendationThumbnail(
     val context = LocalContext.current
     val request = remember(post.imageUrl, authHeader) {
         ImageRequest.Builder(context)
-            .data(post.imageUrl)
+            .data(postPreviewUrl(post.imageUrl))
+            .memoryCacheKey(scopedImageKey(postPreviewUrl(post.imageUrl), authHeader))
+            .diskCacheKey(scopedImageKey(postPreviewUrl(post.imageUrl), authHeader))
             .crossfade(true)
             .headers(
                 Headers.Builder().apply {

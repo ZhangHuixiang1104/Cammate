@@ -6,6 +6,7 @@ import time
 from fastapi import HTTPException
 
 from app.core.config import SETTINGS
+from app.services.profile_service import read_profile
 from app.core.database import open_db
 from app.core.security import create_password_pair, issue_token, validate_email, verify_password
 from app.models.schemas import AuthResponse, AuthUser, AuthLoginRequest, AuthRegisterRequest, UserView
@@ -31,7 +32,7 @@ def register(req: AuthRegisterRequest) -> AuthResponse:
 
         token, ttl = _create_session(conn, user_id)
         return AuthResponse(
-            user=UserView(id=user_id, email=email, nickname=nickname),
+            user=read_profile(user_id),
             bearer_token=token,
             expires_in_sec=ttl,
         )
@@ -56,7 +57,7 @@ def login(req: AuthLoginRequest) -> AuthResponse:
 
         token, ttl = _create_session(conn, int(row["id"]))
         return AuthResponse(
-            user=UserView(id=int(row["id"]), email=str(row["email"]), nickname=str(row["nickname"])),
+            user=read_profile(int(row["id"])),
             bearer_token=token,
             expires_in_sec=ttl,
         )

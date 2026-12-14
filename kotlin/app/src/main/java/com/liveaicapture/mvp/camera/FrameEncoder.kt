@@ -18,7 +18,7 @@ object FrameEncoder {
         return Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
     }
 
-    fun imageProxyToJpegBytes(imageProxy: ImageProxy): ByteArray {
+    fun imageProxyToJpegBytes(imageProxy: ImageProxy, maxLongEdge: Int = 1280, quality: Int = 84): ByteArray {
         val nv21 = yuv420888ToNv21(imageProxy)
         val yuvImage = YuvImage(
             nv21,
@@ -36,10 +36,11 @@ object FrameEncoder {
         val crop = imageProxy.cropRect
         val croppedBitmap = Bitmap.createBitmap(rawBitmap, crop.left, crop.top, crop.width(), crop.height())
         val rotatedBitmap = rotateBitmap(croppedBitmap, imageProxy.imageInfo.rotationDegrees)
-        val resizedBitmap = resizeLongEdge(rotatedBitmap, 1024)
+        val resizedBitmap = resizeLongEdge(rotatedBitmap, maxLongEdge)
 
         val finalJpeg = ByteArrayOutputStream()
-        resizedBitmap.compress(Bitmap.CompressFormat.JPEG, 70, finalJpeg)
+        resizedBitmap.compress(Bitmap.CompressFormat.JPEG, quality, finalJpeg)
+        listOf(rawBitmap, croppedBitmap, rotatedBitmap, resizedBitmap).distinct().forEach { it.recycle() }
         return finalJpeg.toByteArray()
     }
 

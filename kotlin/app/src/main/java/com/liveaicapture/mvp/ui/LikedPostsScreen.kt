@@ -31,11 +31,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
+import com.liveaicapture.mvp.ui.components.PostPhoto as AsyncImage
 import coil.request.ImageRequest
 import com.liveaicapture.mvp.data.CommunityPostItem
 import com.liveaicapture.mvp.ui.components.CamMatePage
 import okhttp3.Headers
+import com.liveaicapture.mvp.ui.support.postPreviewUrl
+import com.liveaicapture.mvp.ui.support.scopedImageKey
 
 @Composable
 fun LikedPostsScreen(
@@ -135,7 +137,9 @@ private fun LikedPostTile(
     val context = androidx.compose.ui.platform.LocalContext.current
     val request = remember(post.imageUrl, authHeader) {
         ImageRequest.Builder(context)
-            .data(post.imageUrl)
+            .data(postPreviewUrl(post.imageUrl))
+            .memoryCacheKey(scopedImageKey(postPreviewUrl(post.imageUrl), authHeader))
+            .diskCacheKey(scopedImageKey(postPreviewUrl(post.imageUrl), authHeader))
             .crossfade(true)
             .headers(
                 Headers.Builder().apply {
@@ -157,7 +161,7 @@ private fun LikedPostTile(
             model = request,
             contentDescription = "liked-post-${post.id}",
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
         )
         Box(
             modifier = Modifier

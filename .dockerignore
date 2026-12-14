@@ -1,0 +1,13 @@
+.git
+.venv*
+**/__pycache__
+**/.env
+**/.env.local
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/logs
+**/uploads
+**/creative_results
+kotlin
+runs

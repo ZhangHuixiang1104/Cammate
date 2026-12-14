@@ -30,6 +30,10 @@ def ensure_db() -> None:
             )
             """
         )
+        user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+        for name in ("bio", "avatar_path"):
+            if name not in user_columns:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -68,6 +72,8 @@ def ensure_db() -> None:
                 image_path TEXT NOT NULL,
                 image_blob BLOB,
                 image_mime_type TEXT NOT NULL DEFAULT '',
+                image_width INTEGER,
+                image_height INTEGER,
                 scene_type TEXT NOT NULL,
                 place_tag TEXT NOT NULL,
                 rating INTEGER NOT NULL,
@@ -120,7 +126,7 @@ def ensure_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 job_type TEXT NOT NULL,
-                reference_post_id INTEGER NOT NULL,
+                reference_post_id INTEGER,
                 status TEXT NOT NULL DEFAULT 'queued',
                 progress INTEGER NOT NULL DEFAULT 0,
                 priority INTEGER NOT NULL DEFAULT 100,
@@ -162,6 +168,40 @@ def ensure_db() -> None:
         )
         _ensure_community_creative_jobs_columns(conn)
         conn.execute(
+            "CREATE INDEX IF NOT EXISTS ix_creation_owner_id ON community_creative_jobs(user_id,id DESC)"
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_creative_agent_run ON community_creative_jobs(agent_run_id)"
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS photo_agent_runs (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                status TEXT NOT NULL DEFAULT 'running',
+                goal TEXT NOT NULL,
+                image_base64 TEXT NOT NULL DEFAULT '',
+                trace_json TEXT NOT NULL DEFAULT '[]',
+                plan_json TEXT,
+                message TEXT NOT NULL DEFAULT '',
+                error_code TEXT NOT NULL DEFAULT '',
+                confirmed_job_id INTEGER,
+                expires_at INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )"""
+        )
+        from app.services.community.creation_assets import ensure_schema
+
+        ensure_schema(conn)
+        from app.services.community.creation_deletion import ensure_schema as ensure_deletions
+        from app.services.reference_library.schema import ensure_schema as ensure_references
+
+        ensure_deletions(conn)
+        ensure_references(conn)
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_photo_agent_owner ON photo_agent_runs(user_id, created_at)"
+        )
+        conn.execute(
             """
             CREATE TABLE IF NOT EXISTS community_creative_job_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -188,6 +228,9 @@ def ensure_db() -> None:
                 FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
             )
             """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS ix_post_views_user_time ON community_post_signals(post_id,user_id,signal_type,created_at)"
         )
         conn.execute(
             """
@@ -285,7 +328,13 @@ def ensure_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_community_post_reports_post_created "
             "ON community_post_reports(post_id, created_at DESC)"
         )
+        from app.services.photo_agent.schema import migrate
+
+        migrate(conn)
         conn.commit()
+        from app.core.creative_scene_migration import allow_uploaded_scenes
+
+        allow_uploaded_scenes(conn)
     finally:
         conn.close()
 
@@ -302,10 +351,16 @@ def _ensure_community_posts_columns(conn: sqlite3.Connection) -> None:
     rows = conn.execute("PRAGMA table_info(community_posts)").fetchall()
     cols = {str(row["name"]).strip().lower() for row in rows}
 
+    for name in ("image_width", "image_height"):
+        if name not in cols:
+            conn.execute(f"ALTER TABLE community_posts ADD COLUMN {name} INTEGER")
+
     if "caption" not in cols:
         conn.execute("ALTER TABLE community_posts ADD COLUMN caption TEXT NOT NULL DEFAULT ''")
     if "post_type" not in cols:
-        conn.execute("ALTER TABLE community_posts ADD COLUMN post_type TEXT NOT NULL DEFAULT 'normal'")
+        conn.execute(
+            "ALTER TABLE community_posts ADD COLUMN post_type TEXT NOT NULL DEFAULT 'normal'"
+        )
     if "source_type" not in cols:
         conn.execute(
             "ALTER TABLE community_posts ADD COLUMN source_type TEXT NOT NULL DEFAULT 'feedback_flow'"
@@ -317,11 +372,15 @@ def _ensure_community_posts_columns(conn: sqlite3.Connection) -> None:
     if "like_count" not in cols:
         conn.execute("ALTER TABLE community_posts ADD COLUMN like_count INTEGER NOT NULL DEFAULT 0")
     if "comment_count" not in cols:
-        conn.execute("ALTER TABLE community_posts ADD COLUMN comment_count INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "ALTER TABLE community_posts ADD COLUMN comment_count INTEGER NOT NULL DEFAULT 0"
+        )
     if "image_blob" not in cols:
         conn.execute("ALTER TABLE community_posts ADD COLUMN image_blob BLOB")
     if "image_mime_type" not in cols:
-        conn.execute("ALTER TABLE community_posts ADD COLUMN image_mime_type TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_posts ADD COLUMN image_mime_type TEXT NOT NULL DEFAULT ''"
+        )
 
 
 def _ensure_community_posts_feedback_nullable(conn: sqlite3.Connection) -> None:
@@ -353,6 +412,8 @@ def _ensure_community_posts_feedback_nullable(conn: sqlite3.Connection) -> None:
                 image_path TEXT NOT NULL,
                 image_blob BLOB,
                 image_mime_type TEXT NOT NULL DEFAULT '',
+                image_width INTEGER,
+                image_height INTEGER,
                 scene_type TEXT NOT NULL,
                 place_tag TEXT NOT NULL,
                 rating INTEGER NOT NULL,
@@ -374,13 +435,13 @@ def _ensure_community_posts_feedback_nullable(conn: sqlite3.Connection) -> None:
         conn.execute(
             """
             INSERT INTO community_posts_new(
-                id, user_id, feedback_id, image_path, image_blob, image_mime_type, scene_type, place_tag,
+                id, user_id, feedback_id, image_path, image_blob, image_mime_type, image_width, image_height, scene_type, place_tag,
                 rating, review_text, caption, post_type, source_type,
                 relay_parent_post_id, style_template_post_id,
                 like_count, comment_count, created_at, moderation_status
             )
             SELECT
-                id, user_id, feedback_id, image_path, image_blob, image_mime_type, scene_type, place_tag,
+                id, user_id, feedback_id, image_path, image_blob, image_mime_type, image_width, image_height, scene_type, place_tag,
                 rating, review_text, caption, post_type, source_type,
                 relay_parent_post_id, style_template_post_id,
                 like_count, comment_count, created_at, moderation_status
@@ -398,14 +459,29 @@ def _ensure_community_creative_jobs_columns(conn: sqlite3.Connection) -> None:
     rows = conn.execute("PRAGMA table_info(community_creative_jobs)").fetchall()
     cols = {str(row["name"]).strip().lower() for row in rows}
 
+    if "attempt_token" not in cols:
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN attempt_token TEXT NOT NULL DEFAULT ''"
+        )
+    if "agent_run_id" not in cols:
+        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN agent_run_id TEXT")
+
     if "progress" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0"
+        )
     if "priority" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 100")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 100"
+        )
     if "retry_count" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0"
+        )
     if "max_retries" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN max_retries INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN max_retries INTEGER NOT NULL DEFAULT 0"
+        )
     if "next_retry_at" not in cols:
         conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN next_retry_at INTEGER")
     if "started_at" not in cols:
@@ -415,42 +491,76 @@ def _ensure_community_creative_jobs_columns(conn: sqlite3.Connection) -> None:
     if "lease_expires_at" not in cols:
         conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN lease_expires_at INTEGER")
     if "cancel_requested" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0"
+        )
     if "cancel_reason" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN cancel_reason TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN cancel_reason TEXT NOT NULL DEFAULT ''"
+        )
     if "result_image_base64" not in cols:
         conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN result_image_base64 TEXT")
     if "result_image_path" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN result_image_path TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN result_image_path TEXT NOT NULL DEFAULT ''"
+        )
     if "result_storage_provider" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN result_storage_provider TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN result_storage_provider TEXT NOT NULL DEFAULT ''"
+        )
     if "result_storage_key" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN result_storage_key TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN result_storage_key TEXT NOT NULL DEFAULT ''"
+        )
     if "compare_input_base64" not in cols:
         conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN compare_input_base64 TEXT")
     if "compare_input_path" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN compare_input_path TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN compare_input_path TEXT NOT NULL DEFAULT ''"
+        )
     if "compare_storage_provider" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN compare_storage_provider TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN compare_storage_provider TEXT NOT NULL DEFAULT ''"
+        )
     if "compare_storage_key" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN compare_storage_key TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN compare_storage_key TEXT NOT NULL DEFAULT ''"
+        )
     if "mime_type" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN mime_type TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN mime_type TEXT NOT NULL DEFAULT ''"
+        )
     if "file_size" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN file_size INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN file_size INTEGER NOT NULL DEFAULT 0"
+        )
     if "sha256" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''"
+        )
     if "provider" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN provider TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN provider TEXT NOT NULL DEFAULT ''"
+        )
     if "model" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN model TEXT NOT NULL DEFAULT ''"
+        )
     if "error_message" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN error_message TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN error_message TEXT NOT NULL DEFAULT ''"
+        )
     if "error_code" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN error_code TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN error_code TEXT NOT NULL DEFAULT ''"
+        )
     if "request_id" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN request_id TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN request_id TEXT NOT NULL DEFAULT ''"
+        )
     if "placeholder_notes" not in cols:
-        conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN placeholder_notes TEXT NOT NULL DEFAULT '[]'")
+        conn.execute(
+            "ALTER TABLE community_creative_jobs ADD COLUMN placeholder_notes TEXT NOT NULL DEFAULT '[]'"
+        )
     if "finished_at" not in cols:
         conn.execute("ALTER TABLE community_creative_jobs ADD COLUMN finished_at INTEGER")

@@ -77,26 +77,34 @@ class RedisCreativeQueue:
     def promote_due(self, now: int | None = None, limit: int = 64) -> int:
         redis = self._redis()
         safe_now = int(time.time()) if now is None else int(now)
-        due = redis.zrangebyscore(self._delayed_key, min="-inf", max=safe_now, start=0, num=max(1, int(limit)))
-        if not due:
-            return 0
-        moved = 0
-        for member in due:
-            pipe = redis.pipeline()
-            pipe.zrem(self._delayed_key, member)
-            pipe.hget(self._score_key, member)
-            removed, stored_score = pipe.execute()
-            if int(removed or 0) <= 0:
-                continue
-            score = float(stored_score) if stored_score is not None else float(safe_now)
-            redis.zadd(self._ready_key, {member: score})
-            moved += 1
-        return moved
+        # One server-side operation: no client crash between removing delayed
+        # membership and adding ready membership. This is not an SQL rollback.
+        return int(
+            redis.eval(
+                """
+            local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[2])
+            for _, member in ipairs(due) do
+                local score = redis.call('HGET', KEYS[3], member) or ARGV[1]
+                redis.call('ZADD', KEYS[2], score, member)
+                redis.call('ZREM', KEYS[1], member)
+            end
+            return #due
+        """,
+                3,
+                self._delayed_key,
+                self._ready_key,
+                self._score_key,
+                safe_now,
+                max(1, min(512, int(limit))),
+            )
+        )
 
     def pop_ready(self, timeout_sec: float = 1.0) -> int | None:
         redis = self._redis()
         self.promote_due()
-        result = redis.bzpopmin(self._ready_key, timeout=max(1, int(round(timeout_sec))))
+        result = redis.bzpopmin(
+            self._ready_key, timeout=max(1, int(round(timeout_sec)))
+        )
         if not result:
             return None
         _, member, _ = result
@@ -110,9 +118,14 @@ class RedisCreativeQueue:
         key = f"{self._lease_prefix}{max(0, int(job_id))}"
         redis.set(key, worker_name[:80], ex=max(1, int(ttl_sec)))
 
-    def clear_lease(self, job_id: int) -> None:
+    def clear_lease(self, job_id: int, *, attempt_token: str = "") -> None:
         redis = self._redis()
-        redis.delete(f"{self._lease_prefix}{max(0, int(job_id))}")
+        redis.eval(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+            1,
+            f"{self._lease_prefix}{max(0, int(job_id))}",
+            attempt_token,
+        )
 
     def touch_worker(self, worker_name: str, ttl_sec: int) -> None:
         redis = self._redis()
